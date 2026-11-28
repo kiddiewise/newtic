@@ -125,7 +125,7 @@ final class EdmLiveInvoiceService
             }
             $json=json_encode(['fields'=>$fields,'metadata'=>$metadata],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
             if (strlen($json)>2*1024*1024) throw new DomainException('LIVE_PAYLOAD_SIZE');
-            $invoice=DB::table('edm_live_invoices')->insertGetId(['order_id'=>$locked->id,'invoice_preparation_id'=>$draft->id,
+            $invoice=DB::table('edm_live_invoices')->insertGetId(['order_id'=>$locked->id,'customer_id'=>$locked->user_id,'invoice_preparation_id'=>$draft->id,
                 'uuid'=>$draft->uuid,'account_revision'=>$a->revision,'website'=>$a->website,'profile'=>$route['profile'],'series'=>$series,
                 'issue_date'=>$date,'load_state'=>'transport_started','payload_digest'=>hash('sha256',$json),'payload'=>Crypt::encryptString($json),
                 'order_digest'=>self::digest($locked,$draft),'requested_by'=>$actor,'created_at'=>now(),'updated_at'=>now()]);
@@ -239,8 +239,10 @@ final class EdmLiveInvoiceService
         return $ids->count();
     }
     public function customerInvoiceId(int $orderId,int $customerId): ?int {
+        try {$a=EdmLiveConfiguration::account(false);}catch(\Throwable){return null;}
         $row=DB::table('edm_live_invoices as i')->join('orders as o','o.id','=','i.order_id')
-            ->where('o.id',$orderId)->where('o.user_id',$customerId)->where('o.is_test',false)
+            ->where('o.id',$orderId)->where('o.user_id',$customerId)->where('i.customer_id',$customerId)->where('o.is_test',false)
+            ->where('i.account_revision',$a->revision)->where('i.website',$a->website)
             ->where('i.portal_state','send_succeeded')->whereIn('i.send_state',['accepted_for_processing','confirmed_via_readback'])
             ->whereNotNull('i.final_xml_sha256')->whereNotNull('i.final_pdf_sha256')->value('i.id');
         return $row?(int)$row:null;

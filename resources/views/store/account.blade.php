@@ -47,6 +47,12 @@
         </span>
         <strong>{{ number_format($order->total_cents / 100, 2, ',', '.') }} ₺</strong>
       </a>
+      @if(app(\App\Services\Invoices\EdmLiveInvoiceService::class)->customerInvoiceId($order->id,$user->id))
+        <div class="checkout-card"><strong>Faturanız</strong>
+          <a class="checkout-outline-action" href="{{ route('account.orders.live-invoice',['order'=>$order,'format'=>'pdf']) }}">PDF indir</a>
+          <a class="checkout-outline-action" href="{{ route('account.orders.live-invoice',['order'=>$order,'format'=>'xml']) }}">XML indir</a>
+        </div>
+      @endif
       @if(\App\Services\Invoices\EdmCustomerTestDocuments::visible($order->id,$user->id))
         <div class="checkout-card">
           <strong>{{ \App\Services\Invoices\EdmCustomerTestDocuments::finalVisible($order->id,$user->id) ? 'EDM nihai test belgeleri' : 'EDM test taslağı belgeleri' }}</strong>

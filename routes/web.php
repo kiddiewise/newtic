@@ -136,6 +136,7 @@ Route::post('/siparis/onay/{order}/odeme-bildir', [PaymentNotificationController
 
 Route::prefix('hesabim')->name('account.')->middleware('auth')->group(function () {
     Route::get('/', [AccountController::class, 'index'])->name('index');
+    Route::get('/siparis/{order}/fatura/{format}',[AccountController::class,'downloadLiveInvoice'])->where('format','pdf|xml')->middleware('throttle:12,1,customer-live-docs')->name('orders.live-invoice');
     Route::get('/siparis/{order}/test-belge/{format}',[AccountController::class,'downloadTestInvoice'])->where('format','pdf|xml')->middleware('throttle:12,1,customer-test-docs')->name('orders.test-invoice');
     Route::get('/adresler', [CustomerAddressController::class, 'index'])->name('addresses.index');
     Route::get('/adresler/yeni', [CustomerAddressController::class, 'create'])->name('addresses.create');

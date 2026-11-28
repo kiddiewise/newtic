@@ -23,6 +23,7 @@ return new class extends Migration {
         Schema::create('edm_live_invoices',function(Blueprint $t){
             $t->id();
             $t->foreignId('order_id')->unique()->constrained()->restrictOnDelete();
+            $t->foreignId('customer_id')->nullable()->constrained('users')->nullOnDelete();
             $t->foreignId('invoice_preparation_id')->unique()->constrained()->restrictOnDelete();
             $t->uuid('uuid')->unique();
             $t->uuid('account_revision');
