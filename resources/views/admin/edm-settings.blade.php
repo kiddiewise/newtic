@@ -202,6 +202,9 @@
     <div class="admin-detail-line"><span>Yükleme</span><strong>{{ ['reserved_unknown'=>'Sonuç belirsiz','unconfirmed'=>'Doğrulanamadı','draft_acknowledged'=>'Taslak onaylandı'][$trial->load_status] ?? 'Bilinmiyor' }}</strong></div>
     <div class="admin-detail-line"><span>Fatura numarası</span><strong>{{ $trial->allocated_invoice_id ?? 'Doğrulanmadı' }}</strong></div>
     @if($trial->diagnostic)<div class="admin-detail-line"><span>Teknik sonuç</span><strong>{{ $trial->diagnostic }}</strong></div>@endif
+    @if($explanation=\App\Services\Invoices\EdmFaultHints::archiveExplanation($trial->diagnostic))
+      <p role="alert"><strong>EDM hata kodu açıklaması:</strong> {{ $explanation }} Bu açıklama kod listesinden alınmıştır; asıl neden ayrıca doğrulanmalıdır. Aynı ETTN ile yeniden yükleme yapmayın.</p>
+    @endif
     @if(!empty($sandboxFaultDetails[$trial->uuid]))
       <details class="admin-panel" style="margin:12px 0">
         <summary>EDM ayrıntılı hata açıklaması</summary>
