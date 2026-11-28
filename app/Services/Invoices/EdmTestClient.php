@@ -511,7 +511,8 @@ final class EdmTestClient
             if (!$current()) throw new \DomainException('ARCHIVE_ACCOUNT_CHANGED');
             if (($result['status']??null)==='ok') {
                 try {
-                    EdmSandboxDocuments::store($f::UUID,$account->revision,$trial->allocated_invoice_id,$format,$result['data']['bytes']);
+                    if ($format==='pdf') EdmSandboxDocuments::storeArchivePdfRevision($account->revision,$trial->allocated_invoice_id,$result['data']['bytes']);
+                    else EdmSandboxDocuments::store($f::UUID,$account->revision,$trial->allocated_invoice_id,$format,$result['data']['bytes']);
                     $out[$format.'_query']='matched';
                     if ($format==='xml') $out['signature_element_present']=$result['data']['signature_present'];
                 } catch (\DomainException $e) {
