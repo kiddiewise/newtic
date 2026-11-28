@@ -216,7 +216,7 @@
       </details>
     @endif
     @foreach(['status_query'=>'Durum','xml_query'=>'XML','pdf_query'=>'PDF'] as $key=>$label)
-      <div class="admin-detail-line"><span>{{ $label }}</span><strong>{{ $trial->$key === 'matched' ? 'Eşleşti' : ($trial->$key ? 'Doğrulanamadı' : 'Henüz alınmadı') }}</strong></div>
+      <div class="admin-detail-line"><span>{{ $label }}</span><strong>{{ $trial->$key === 'matched' ? 'Eşleşti' : ($trial->$key === 'matched_via_xml' ? 'XML ile taslak eşleşti — EDM tür işareti çelişkili' : ($trial->$key ? 'Doğrulanamadı' : 'Henüz alınmadı')) }}</strong></div>
     @endforeach
     @foreach($sandboxDocuments[$trial->uuid] ?? [] as $file)
       <a class="admin-secondary" href="{{ route('admin.edm.sandbox.download',['uuid'=>$trial->uuid,'format'=>$file->format]) }}">{{ strtoupper($file->format) }} indir ({{ $file->byte_count }} bayt)</a>
