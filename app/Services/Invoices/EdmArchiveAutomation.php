@@ -12,9 +12,9 @@ use Illuminate\Support\Str;
 /** Opt-in sandbox draft automation, never a final-send worker. */
 final class EdmArchiveAutomation
 {
-    public function configure(int $actor,bool $enabled,array $seller,bool $finalEnabled=false): void
+    public function configure(int $actor,bool $enabled,array $seller,bool $finalEnabled=false,bool $identifiedEnabled=false): void
     {
-        DB::transaction(function()use($actor,$enabled,$seller,$finalEnabled){
+        DB::transaction(function()use($actor,$enabled,$seller,$finalEnabled,$identifiedEnabled){
             $a=EdmSetting::query()->whereKey(1)->lockForUpdate()->first();
             if (!EdmStoreScope::sandboxOrders()||EdmStoreScope::website()!==EdmSandboxSmokeFixture::STAGING_URL
                 ||!$a?->configured()||!$a->revision||$a->probe_status!=='ok'
@@ -22,7 +22,7 @@ final class EdmArchiveAutomation
             $current=DB::table('edm_archive_automation_settings')->where('id',1)->lockForUpdate()->first();
             if (!$enabled) {
                 if ($current) DB::table('edm_archive_automation_settings')->where('id',1)->update([
-                    'enabled'=>false,'final_enabled'=>false,'configuration_revision'=>(string)Str::uuid(),'enabled_at'=>null,'updated_at'=>now()]);
+                    'enabled'=>false,'final_enabled'=>false,'identified_enabled'=>false,'configuration_revision'=>(string)Str::uuid(),'enabled_at'=>null,'updated_at'=>now()]);
                 return;
             }
             if ($finalEnabled&&!EdmOrderSend::archiveReady($a)) throw new DomainException('ARCHIVE_AUTO_FINAL_NOT_READY');
@@ -34,7 +34,7 @@ final class EdmArchiveAutomation
             }
             DB::table('edm_archive_automation_settings')->updateOrInsert(['id'=>1],[
                 'account_revision'=>$a->revision,'configuration_revision'=>(string)Str::uuid(),
-                'enabled'=>true,'final_enabled'=>$finalEnabled,'enabled_at'=>now(),'configured_by'=>$actor,
+                'enabled'=>true,'final_enabled'=>$finalEnabled,'identified_enabled'=>$identifiedEnabled,'enabled_at'=>now(),'configured_by'=>$actor,
                 'seller_ciphertext'=>Crypt::encryptString(json_encode($safe,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)),
                 'created_at'=>$current?->created_at??now(),'updated_at'=>now(),
             ]);
@@ -53,11 +53,17 @@ final class EdmArchiveAutomation
     {
         $config=self::configuration($account);
         $claim=DB::table('edm_archive_automation_requests')->where('order_id',$order->id)->first();
-        if (!$config||!$claim||$config->configuration_revision!==$revision||$claim->configuration_revision!==$revision
+        $meta=DB::table('edm_archive_order_metadata')->where('order_id',$order->id)->first();
+        if (!$config||!$meta||!self::allows($config,$meta->buyer_classification)||!$claim||$config->configuration_revision!==$revision||$claim->configuration_revision!==$revision
             ||$claim->account_revision!==$account->revision||$claim->state!=='processing'
             ||!hash_equals($claim->metadata_digest,$digest)||!$order->is_test||$order->status!=='completed'
             ||!$order->statusChanges()->where('to_status','completed')->where('created_at','>=',$config->enabled_at)->exists())
             throw new DomainException('ARCHIVE_AUTO_CONTEXT_CHANGED');
+    }
+
+    public static function allows(object $config,string $classification): bool
+    {
+        return $classification==='archive_test_anonymous'||($classification==='archive_candidate'&&(bool)$config->identified_enabled);
     }
 
     public function process(EdmTestClient $client,int $limit=2): array
@@ -72,7 +78,7 @@ final class EdmArchiveAutomation
         $ids=InvoiceDispatch::pending()->where('orders.is_test',true)->where('orders.status','completed')
             ->whereHas('statusChanges',fn($q)=>$q->where('to_status','completed')->where('created_at','>=',$config->enabled_at))
             ->whereExists(fn($q)=>$q->selectRaw('1')->from('edm_archive_order_metadata as m')->whereColumn('m.order_id','orders.id')
-                ->where('m.account_revision',$a->revision)->where('m.buyer_classification','archive_test_anonymous')
+                ->where('m.account_revision',$a->revision)->whereIn('m.buyer_classification',$config->identified_enabled?['archive_test_anonymous','archive_candidate']:['archive_test_anonymous'])
                 ->where('m.confirmed_at','>=',$config->enabled_at))
             ->whereNotExists(fn($q)=>$q->selectRaw('1')->from('edm_archive_automation_requests as ar')->whereColumn('ar.order_id','orders.id'))
             ->whereNotExists(fn($q)=>$q->selectRaw('1')->from('invoice_preparations as p')->whereColumn('p.order_id','orders.id'))
@@ -84,7 +90,7 @@ final class EdmArchiveAutomation
                 $order=Order::query()->lockForUpdate()->findOrFail($id);
                 $meta=DB::table('edm_archive_order_metadata')->where('order_id',$id)->lockForUpdate()->first();
                 if (!$current||$current->configuration_revision!==$config->configuration_revision||$account->revision!==$a->revision
-                    ||!$meta||$meta->buyer_classification!=='archive_test_anonymous'||!EdmArchiveOrderMetadata::verified($order,$account)
+                    ||!$meta||!self::allows($current,$meta->buyer_classification)||!EdmArchiveOrderMetadata::verified($order,$account)
                     ||$order->status!=='completed'||!InvoiceDispatch::eligible()->whereKey($id)->exists()
                     ||!$order->statusChanges()->where('to_status','completed')->where('created_at','>=',$current->enabled_at)->exists()
                     ||DB::table('invoice_preparations')->where('order_id',$id)->exists()
