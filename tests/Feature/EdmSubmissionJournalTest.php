@@ -1020,6 +1020,22 @@ final class EdmSubmissionJournalTest extends TestCase
         \App\Services\Invoices\EdmOrderDocuments::assertAmounts($xml,$draft);
     }
 
+    public function test_send_rejects_changed_order_tax_before_any_edm_request(): void
+    {
+        config(['app.url'=>\App\Services\Invoices\EdmSandboxSmokeFixture::STAGING_URL]);
+        $a=$this->account();$o=$this->dispatchOrder();
+        $draft=app(\App\Services\Invoices\InvoicePreparationService::class)->prepare($o,null);
+        $attempt=$this->claim($draft,$a);
+        $attempt->forceFill(['state'=>'provider_record_found','last_load_result'=>'draft_acknowledged','observed_invoice_number'=>'A012026000000304'])->save();
+        $o->items()->update(['vat_rate'=>10]);
+        Http::preventStrayRequests();Http::fake();
+        $admin=\App\Models\User::factory()->create();$admin->forceFill(['is_admin'=>true])->save();
+        $this->actingAs($admin)->post(route('admin.invoices.send',['attempt'=>$attempt->id]),['confirm_send'=>1])
+            ->assertSessionHasErrors('invoice');
+        $this->assertDatabaseCount('edm_order_send_requests',0);
+        Http::assertNothingSent();
+    }
+
     public function test_order_documents_and_explicit_send_with_pinned_template(): void
     {
         $path=getenv('NEWTIC_EDM_SECOND_XSLT');
