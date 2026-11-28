@@ -61,7 +61,7 @@ final class EdmLiveController extends Controller
     public function load(Request $r,Order $order,EdmLiveInvoiceService $service)
     {
         $v=Validator::make($r->all(),['confirm_load'=>['required','accepted'],'alias'=>['nullable','string','max:259'],
-            'shipping_rate'=>['nullable','integer','in:1,10,20'],'confirm_metadata'=>['nullable','accepted'],
+            'shipping_rate'=>['nullable','integer','in:1,10,20'],'confirm_metadata'=>['nullable','accepted'],'confirm_anonymous_consumer'=>['nullable','accepted'],
             'payment_date'=>['nullable','date_format:Y-m-d'],'dispatch_date'=>['nullable','date_format:Y-m-d'],
             'carrier_vkn'=>['nullable','regex:/^[0-9]{10}$/D'],'carrier_title'=>['nullable','string','max:255']]);
         if ($v->fails()) return $this->back('Fatura bilgilerini kontrol edip taslak yüklemeyi onaylayın.',false);

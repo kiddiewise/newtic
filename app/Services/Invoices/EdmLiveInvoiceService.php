@@ -43,17 +43,17 @@ final class EdmLiveInvoiceService
         if (!$row) throw new DomainException('LIVE_INVOICE_SCOPE');
         return [$a,$row,InvoicePreparation::query()->findOrFail($row->invoice_preparation_id),self::payload($row)];
     }
-    private static function classify(Order $o,EdmLiveAccount $a,EdmTestClient $client,?string $alias): array {
-        // No fabricated VKN/TCKN in production. Consumer exception requires
-        // separately confirmed provider/legal policy before it can be enabled.
-        $id=InvoiceBuyerIdentifier::resolve($o,false);
-        if (!preg_match('/^[0-9]{10,11}$/D',$id)||$id==='11111111111') throw new DomainException('LIVE_BUYER_ID');
-        if (strlen($id)===11) {
+    private static function classify(Order $o,EdmLiveAccount $a,EdmTestClient $client,?string $alias,bool $anonymous=false): array {
+        // Explicitly confirmed non-taxpayer consumer only; never replace a supplied identity.
+        $id=InvoiceBuyerIdentifier::resolve($o,$anonymous);
+        $fallback=$id==='11111111111';
+        if (!preg_match('/^[0-9]{10,11}$/D',$id)||($fallback&&(!$anonymous||$o->invoice_type!=='individual'||filled($o->billing_tckn)))) throw new DomainException('LIVE_BUYER_ID');
+        if (strlen($id)===11&&!$fallback) {
             $invalid=false;(new \App\Rules\TurkishIdentityNumber)->validate('identifier',$id,function()use(&$invalid){$invalid=true;});
             if ($invalid) throw new DomainException('LIVE_BUYER_ID');
         }
-        $r=$client->taxpayer($a->username,$a->password,$id);
-        $type=EdmOrderArchivePreflight::documentType($r);
+        $r=$fallback?null:$client->taxpayer($a->username,$a->password,$id);
+        $type=$fallback?'archive_candidate':EdmOrderArchivePreflight::documentType($r);
         $buyer=['identifier'=>$id,'address'=>$o->street_address,'district'=>$o->district,'city'=>$o->city];
         if (strlen($id)===10) $buyer+=['name'=>$o->company_title,'tax_office'=>$o->tax_office];
         else {
@@ -81,7 +81,7 @@ final class EdmLiveInvoiceService
         if (DB::table('edm_live_invoices')->where('order_id',$id)->exists()) throw new DomainException('LIVE_INVOICE_EXISTS');
         $client=EdmTestClient::live($a->endpoint);
         $p=$a->profile;
-        $route=self::classify($o,$a,$client,$input['alias']??null);
+        $route=self::classify($o,$a,$client,$input['alias']??null,(bool)($input['confirm_anonymous_consumer']??false));
         $series=$p[$route['kind'].'_series']??null;
         EdmMerchantProfile::assertCompany($client->company($a->username,$a->password,$p['seller']['identifier']),$p,$route['kind']);
         $rate=$o->shipping_cents>0?(isset($input['shipping_rate'])?(int)$input['shipping_rate']:null):null;
@@ -97,6 +97,7 @@ final class EdmLiveInvoiceService
                 $metadata[$k]=$v;
             }
             if ($metadata['payment_date']>$paid->copy()->timezone('Europe/Istanbul')->toDateString()) throw new DomainException('LIVE_ARCHIVE_PAYMENT_DATE');
+            $metadata['anonymous_consumer']=$route['buyer']['identifier']==='11111111111';
             $metadata['carrier_vkn']=$input['carrier_vkn']??'';$metadata['carrier_title']=$input['carrier_title']??'';
         }
         $row=DB::transaction(function()use($a,$o,$actor,$route,$rate,$series,$p,$metadata,$date){
@@ -120,7 +121,7 @@ final class EdmLiveInvoiceService
                 $candidate=(new UblSaleCandidate(new InvoicePreparationXml))->archive($draft,$p['seller'],$route['buyer'],$date,
                     $locked->order_number,$locked->placed_at->copy()->timezone($tz)->toDateString(),$a->website,$method,$method==='ODEMEARACISI'?'PAYTR':null,
                     new \DateTimeImmutable($metadata['payment_date'].'T00:00:00',$tz),new \DateTimeImmutable($metadata['dispatch_date'].'T00:00:00',$tz),
-                    $metadata['carrier_vkn'],$metadata['carrier_title'],$series,false,true,true);
+                    $metadata['carrier_vkn'],$metadata['carrier_title'],$series,$metadata['anonymous_consumer'],true,true);
                 $fields=EdmArchiveOrderLoad::fields($draft->uuid,$candidate['xml'],$candidate['header'],$series,$route['buyer']['identifier'],$p,$route['alias']);
             }
             $json=json_encode(['fields'=>$fields,'metadata'=>$metadata],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
@@ -166,6 +167,17 @@ final class EdmLiveInvoiceService
             EdmOrderDocuments::assertAmounts($xml['data']['bytes'],$draft);
             if ($row->profile==='EARSIVFATURA') self::assertEmail($xml['data']['bytes'],$payload['fields']['RECEIVER']['alias']);
         }
+        if ($row->profile==='EARSIVFATURA'&&$xmlOk&&$pdfOk&&($status['diagnostic']??null)==='Lookup: STATUS_ARCHIVE_MISMATCH') {
+            // EDM's documented EARCHIVE=false anomaly is accepted only after
+            // independent exact numbered XML, seller, buyer, email, amounts
+            // and PDF evidence. Preserve the conflict diagnostic for review.
+            $checked=$client->liveStatus($a,$row,true);
+            if (($checked['status']??null)==='ok'&&($checked['data']['invoice_number']??null)===$row->invoice_number
+                &&($checked['data']['archive_flag_conflict']??false)===true) {
+                $portal=$checked['data']['portal_state'];
+                $status['diagnostic']='Lookup: STATUS_ARCHIVE_FLAG_CORROBORATED';
+            }
+        }
         DB::transaction(function()use($a,$row,$portal,$status,$xml,$pdf,$xmlOk,$pdfOk){
             $current=EdmLiveAccount::query()->whereKey(1)->lockForUpdate()->first();
             $locked=DB::table('edm_live_invoices')->where('id',$row->id)->lockForUpdate()->first();
@@ -205,7 +217,7 @@ final class EdmLiveInvoiceService
         $o=self::order($row->order_id);
         if (!hash_equals($row->order_digest,self::digest($o,$draft))) throw new DomainException('LIVE_ORDER_CHANGED');
         $client=EdmTestClient::live($a->endpoint);
-        $route=self::classify($o,$a,$client,$payload['fields']['RECEIVER']['alias']);
+        $route=self::classify($o,$a,$client,$payload['fields']['RECEIVER']['alias'],(bool)($payload['metadata']['anonymous_consumer']??false));
         if ($a->profile[$route['kind'].'_series']!==$row->series||$route['profile']!==$row->profile||$route['alias']!==$payload['fields']['RECEIVER']['alias']||$route['buyer']['identifier']!==$payload['fields']['RECEIVER']['vkn']) throw new DomainException('LIVE_ROUTE_CHANGED');
         EdmMerchantProfile::assertCompany($client->company($a->username,$a->password,$a->profile['seller']['identifier']),$a->profile,$route['kind']);
         $e=$this->refresh($id);

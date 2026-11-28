@@ -36,10 +36,11 @@
 </section>
 <section class="admin-panel">
   <h2>Fatura bekleyen gerçek siparişler</h2>
-  <p>Alıcının mükellefiyeti EDM üzerinden sorgulanır. Kimliksiz alıcılar ve eksik KDV/sevk bilgileri otomatik işlenmez. İlk canlı belgeyi kontrol ederek gönderin.</p>
+  <p>Alıcının mükellefiyeti EDM üzerinden sorgulanır. Kimlik vermeyen vergi mükellefi olmayan nihai tüketici için ayrı onay gerekir. Eksik KDV/sevk bilgileri otomatik işlenmez. İlk canlı belgeyi kontrol ederek gönderin.</p>
   @forelse($orders as $order)
     <details><summary>{{ $order->order_number }} · {{ number_format($order->total_cents/100,2,',','.') }} TL</summary>
       <form method="POST" action="{{ route('admin.edm.live.load',['order'=>$order->id]) }}" class="admin-form">@csrf
+        <label class="admin-check"><input type="checkbox" name="confirm_anonymous_consumer" value="1"> Yalnızca TCKN vermeyen, vergi mükellefi olmayan bireysel nihai tüketici için kimlik istisnası uygulanmasını onaylıyorum.</label>
         <label>e-Fatura posta kutusu (birden çok etiket varsa)<input name="alias" maxlength="259"></label>
         <label>Kargo KDV oranı<select name="shipping_rate"><option value="">Seçiniz (kargo varsa)</option><option value="1">%1</option><option value="10">%10</option><option value="20">%20</option></select></label>
         <p>e-Arşiv internet satışı ise gerçek ödeme ve sevk bilgilerini girin.</p>

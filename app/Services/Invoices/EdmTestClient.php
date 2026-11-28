@@ -1026,10 +1026,10 @@ final class EdmTestClient
         });
     }
 
-    public function liveStatus(\App\Models\EdmLiveAccount $a,object $row): array
+    public function liveStatus(\App\Models\EdmLiveAccount $a,object $row,bool $corroborated=false): array
     {
         $this->assertLive($a);
-        return $this->lookupInvoiceStatus($a->username,$a->password,$row->uuid,$row->profile);
+        return $this->lookupInvoiceStatus($a->username,$a->password,$row->uuid,$row->profile,$corroborated&&$row->profile==='EARSIVFATURA'?$row->invoice_number:null,$corroborated&&$row->send_state!==null);
     }
 
     public function liveDocument(\App\Models\EdmLiveAccount $a,object $row,array $payload,string $format): array

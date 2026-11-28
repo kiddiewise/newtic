@@ -654,7 +654,11 @@ final class EdmSubmissionJournalTest extends TestCase
     {
         $this->exerciseLiveInvoice(true);
     }
-    private function exerciseLiveInvoice(bool $einvoice): void
+    public function test_live_anonymous_consumer_requires_explicit_confirmation(): void
+    {
+        $this->exerciseLiveInvoice(false,true);
+    }
+    private function exerciseLiveInvoice(bool $einvoice,bool $anonymous=false): void
     {
         $template=null;
         if ($einvoice) {
@@ -665,13 +669,14 @@ final class EdmSubmissionJournalTest extends TestCase
         config(['app.url'=>'https://live-shop.example.invalid','newtic.checkout_test_mode'=>false]);
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-28 12:00:00','Europe/Istanbul'));
         $endpoint='https://portal2.edmbilisim.com.tr/EFaturaEDM/EFaturaEDM.svc';
-        $seller='1234567891';$buyer='1234567890';$gb='urn:mail:gb@seller.example.invalid';
+        $seller='1234567891';$buyer=$anonymous?'11111111111':'1234567890';$gb='urn:mail:gb@seller.example.invalid';
         $alias=$einvoice?'urn:mail:pk@buyer.example.invalid':'customer@example.com';
         $series=$einvoice?'NT9':'EA9';$number=$series.'2026000000001';$profile=$einvoice?'TEMELFATURA':'EARSIVFATURA';
         $admin=\App\Models\User::factory()->create();$admin->forceFill(['is_admin'=>true])->save();
         $this->account();
         $o=$this->dispatchOrder('completed',true,false);
-        $o->forceFill(['invoice_type'=>'corporate','tax_number'=>$buyer,'company_title'=>'Fixture buyer','tax_office'=>'Esenler','customer_email'=>'customer@example.com'])->save();
+        $owner=\App\Models\User::factory()->create();
+        $o->forceFill(['invoice_type'=>$anonymous?'individual':'corporate','tax_number'=>$anonymous?null:$buyer,'billing_tckn'=>null,'company_title'=>$anonymous?null:'Fixture buyer','tax_office'=>$anonymous?null:'Esenler','customer_email'=>'customer@example.com','user_id'=>$owner->id])->save();
         $o->paytrAttempts()->update(['reconciliation_result'=>'callback_success','processed_at'=>now()]);
         $testOrder=$this->dispatchOrder();
         $sent=false;$xml=null;$uuid=null;
@@ -703,7 +708,7 @@ final class EdmSubmissionJournalTest extends TestCase
                 $this->assertStringContainsString($alias,$req->body());
                 $this->assertSame(0,DB::transactionLevel());
             }
-            $flag=$einvoice?'false':'true';$bit=$einvoice?'0':'1';
+            $flag='false';$bit=$einvoice?'0':'1';
             $body=match($m){
                 'LoginRequest'=>'<SESSION_ID>live-fixture-session</SESSION_ID>',
                 'CheckCounterRequest'=>'<COUNTER_LEFT>10</COUNTER_LEFT>',
@@ -731,6 +736,10 @@ final class EdmSubmissionJournalTest extends TestCase
         $svc=new \App\Services\Invoices\EdmLiveInvoiceService;
         $input=['confirm_metadata'=>true,'payment_date'=>'2026-11-28','dispatch_date'=>'2026-11-28','carrier_vkn'=>'1234567890','carrier_title'=>'Fixture carrier'];
         try {$svc->load($testOrder->id,$admin->id,$input);$this->fail('Test order accepted');}catch(DomainException){}
+        if ($anonymous) {
+            try {$svc->load($o->id,$admin->id,$input);$this->fail('Unconfirmed anonymous order allowed');}catch(DomainException){}
+            $input['confirm_anonymous_consumer']=true;
+        }
         $result=$svc->load($o->id,$admin->id,$input);
         $this->assertTrue($result['accepted']);
         $id=$result['id'];
@@ -739,6 +748,9 @@ final class EdmSubmissionJournalTest extends TestCase
         try {$svc->send($id,$admin->id);$this->fail('Duplicate send allowed');}catch(DomainException){}
         $this->assertSame('send_succeeded',$svc->refresh($id)['portal']);
         $this->assertSame($number,$svc->download($id,'pdf')['number']);
+        $url=route('account.orders.live-invoice',['order'=>$o,'format'=>'pdf']);
+        $this->actingAs($owner)->get($url)->assertOk();
+        $this->actingAs(\App\Models\User::factory()->create())->get($url)->assertNotFound();
         $this->assertDatabaseCount('edm_live_invoices',1);
         $this->assertDatabaseCount('edm_submission_attempts',0);
         $this->assertSame(1,Http::recorded(fn($r)=>$r->hasHeader('SOAPAction','LoadInvoiceRequest'))->count());
