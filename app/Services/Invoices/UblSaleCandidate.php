@@ -110,10 +110,16 @@ final class UblSaleCandidate
      * to a synthetic test or transaction-specific anonymous consumer eligibility.
      * This is not a fiscal policy decision, and there is no submission route.
      */
-    public function archive(InvoicePreparation $draft,array $seller,array $buyer,string $issueDate,string $orderNumber,string $orderDate,string $website,string $paymentMethod,?string $intermediary,\DateTimeInterface $paidAt,\DateTimeInterface $dispatchedAt,string $carrierVkn,string $carrierTitle,string $series,bool $anonymousArchivePermitted=false): array
+    public function archive(InvoicePreparation $draft,array $seller,array $buyer,string $issueDate,string $orderNumber,string $orderDate,string $website,string $paymentMethod,?string $intermediary,\DateTimeInterface $paidAt,\DateTimeInterface $dispatchedAt,string $carrierVkn,string $carrierTitle,string $series,bool $anonymousArchivePermitted=false,bool $providerDraft=false): array
     {
         if (!preg_match('/^[A-Z0-9]{3}$/D',$series) || in_array($series,['GIB','ABC'],true)) throw new DomainException('İnternet satışına özel belge serisi seçilmeli.');
         $this->field($buyer,'email',254);
+        if ($providerDraft && (!EdmStoreScope::sandboxOrders()
+            ||EdmStoreScope::website()!==EdmSandboxSmokeFixture::STAGING_URL
+            ||($seller['identifier']??null)!==EdmSandboxSmokeFixture::IDENTIFIER
+            ||($buyer['email']??null)!==EdmArchiveSmokeFixture::EMAIL
+            ||($buyer['identifier']??null)!=='11111111111'||!$anonymousArchivePermitted))
+            throw new DomainException('ARCHIVE_ORDER_PROVIDER_SCOPE');
         $header=(new EdmInternetSaleDetails)->build($website,$paymentMethod,$intermediary,$paidAt,$dispatchedAt,$carrierVkn,$carrierTitle);
         $tz=new \DateTimeZone('Europe/Istanbul');
         $paidLocal=\DateTimeImmutable::createFromInterface($paidAt)->setTimezone($tz);
@@ -122,13 +128,13 @@ final class UblSaleCandidate
         // Physical shipment data must be actual, not an invented future date.
         // This preliminary flow does not support invoicing before dispatch.
         if ($dispatchLocal->format('Y-m-d')>$issueDate) throw new DomainException('Bu teknik akışta sevk tarihi belge tarihinden sonra olamaz.');
-        $notes=['İnternet satışı teknik adayı.', 'Web adresi: '.$website,
+        $notes=[$providerDraft?'NEWTIC sentetik sipariş testi':'İnternet satışı teknik adayı.', 'Web adresi: '.$website,
             'Ödeme şekli: '.str_replace('/ ','/',$paymentMethod),
             'Ödeme tarihi: '.$paidLocal->format('Y-m-d'),
             'Sevk tarihi: '.$dispatchLocal->format('Y-m-d'),
             'Taşıyıcı: '.$this->field(['carrier'=>$carrierTitle],'carrier').' (VKN '.$carrierVkn.')'];
         if ($intermediary!==null) $notes[]='Ödeme aracısı: '.$this->field(['intermediary'=>$intermediary],'intermediary');
-        $xml=$this->document($draft,$seller,$buyer,'EARSIVFATURA',$issueDate,$orderNumber,$orderDate,$notes,$anonymousArchivePermitted);
+        $xml=$this->document($draft,$seller,$buyer,'EARSIVFATURA',$issueDate,$orderNumber,$orderDate,$notes,$anonymousArchivePermitted,$providerDraft);
         // Series choice remains local metadata, not an allocated invoice ID.
         // EDM SOAP serialization and actual series membership checks are later gates.
         return ['xml'=>$xml,'header'=>$header,'requested_series'=>$series,'submission_allowed'=>false];
