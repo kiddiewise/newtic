@@ -167,6 +167,15 @@
             @endforeach
             @if($row->profile==='EARSIVFATURA')
               <p>e-Arşiv nihai gönderim doğrulaması bekleniyor. Bu kayıt yalnızca test taslağıdır.</p>
+              @if($row->last_lookup_state==='matched' && $row->last_portal_state==='draft')
+                <form method="POST" action="{{ route('admin.invoices.test-documents.share',['attempt'=>$row->attempt_id]) }}" class="admin-form">@csrf
+                  <label class="admin-check"><input type="checkbox" name="confirm_test_share" value="1" required> Doğrulanmış PDF/XML test taslağını sadece bu siparişin hesabına açmayı onaylıyorum.</label>
+                  <button class="admin-secondary" type="submit">Test belgelerini paylaş</button>
+                </form>
+              @endif
+              <form method="POST" action="{{ route('admin.invoices.test-documents.revoke',['attempt'=>$row->attempt_id]) }}">@csrf
+                <button class="admin-secondary" type="submit">Test belge erişimini kaldır</button>
+              </form>
             @elseif(isset($sendRequests[$row->attempt_id]))
               <p>Gönderim: {{ ['accepted_for_processing'=>'EDM işleme aldı','unconfirmed'=>'Sonuç belirsiz','outcome_unknown'=>'İşlem ayrıldı','transport_started'=>'Gönderim başladı'][$sendRequests[$row->attempt_id]->state] ?? 'Bilinmiyor' }}. Nihai durum için sorgulayın.</p>
             @elseif($row->last_lookup_state==='matched' && $row->last_portal_state==='draft' && !$row->last_gib_code)
