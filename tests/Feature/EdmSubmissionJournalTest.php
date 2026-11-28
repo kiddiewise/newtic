@@ -328,7 +328,7 @@ final class EdmSubmissionJournalTest extends TestCase
                 'LoginRequest'=>'<SESSION_ID>fixture-session</SESSION_ID>',
                 'LogoutRequest'=>'<REQUEST_RETURN><RETURN_CODE>0</RETURN_CODE></REQUEST_RETURN>',
                 'GetInvoiceStatusRequest'=>'<INVOICE_STATUS UUID="'.$f::UUID.'" ID="'.$number.'"><HEADER><EARCHIVE>false</EARCHIVE><PROFILEID>EARSIVFATURA</PROFILEID></HEADER><STATUS>'.($sent?'SEND - SUCCEED':'LOAD - SUCCEED').'</STATUS><DIRECTION>OUT</DIRECTION></INVOICE_STATUS>',
-                'GetInvoiceRequest'=>'<INVOICE UUID="'.$f::UUID.'" ID="'.$number.'"><HEADER><SENDER>'.$seller::IDENTIFIER.'</SENDER><RECEIVER>11111111111</RECEIVER><PROFILEID>EARSIVFATURA</PROFILEID></HEADER><CONTENT>'.base64_encode(str_contains($request->body(),'<INVOICE_CONTENT_TYPE>XML</INVOICE_CONTENT_TYPE>')?($sent?$finalXml:$draftXml):"%PDF-1.4\n".($sent?'final':'draft')."\n%%EOF\n").'</CONTENT></INVOICE>',
+                'GetInvoiceRequest'=>'<INVOICE UUID="'.$f::UUID.'" ID="'.$number.'"><HEADER><SENDER>'.$seller::IDENTIFIER.'</SENDER><RECEIVER>11111111111</RECEIVER><PROFILEID>EARSIVFATURA</PROFILEID></HEADER><CONTENT>'.base64_encode(str_contains($request->body(),'<INVOICE_CONTENT_TYPE>XML</INVOICE_CONTENT_TYPE>')?($sent&&str_contains($request->body(),'<ISARCHIVED>true</ISARCHIVED>')?$finalXml:$draftXml):"%PDF-1.4\n".($sent?'final':'draft')."\n%%EOF\n").'</CONTENT></INVOICE>',
                 'SendInvoiceRequest'=>'<REQUEST_RETURN><RETURN_CODE>0</RETURN_CODE></REQUEST_RETURN><INVOICE UUID="'.$f::UUID.'" ID="'.$number.'"/>',
                 default=>throw new \RuntimeException('Unexpected SOAP operation'),
             };
@@ -344,6 +344,7 @@ final class EdmSubmissionJournalTest extends TestCase
         $this->assertTrue($result['archive_flag_conflict']);
         $this->assertTrue($result['signature_present']);
         $this->assertTrue($result['final_artifacts_matched']);
+        Http::assertSent(fn($r)=>$r->hasHeader('SOAPAction','GetInvoiceRequest')&&str_contains($r->body(),'<DIRECTION>OUT-EARCHIVE</DIRECTION>')&&str_contains($r->body(),'<ISARCHIVED>true</ISARCHIVED>'));
         $this->assertFalse($result['signature_verified']);
         $this->assertFalse($result['fiscal_success_confirmed']);
         $this->assertDatabaseHas('edm_sandbox_trials',['uuid'=>$f::UUID,'status_query'=>'matched_via_xml']);
