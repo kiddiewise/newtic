@@ -843,6 +843,29 @@ final class EdmSubmissionJournalTest extends TestCase
         $this->assertDatabaseCount('invoice_preparations',0);
         $this->assertDatabaseCount('invoice_dispatch_requests',0);
         $this->assertDatabaseCount('edm_archive_order_metadata_history',1);
+        $candidateUrl=route('admin.invoices.archive-candidate',['order'=>$order->id]);
+        $seller=['name'=>'Synthetic Seller','address'=>'Test seller address','district'=>'Esenler',
+            'city'=>'İstanbul','tax_office'=>'Esenler','confirm_local'=>1];
+        $this->actingAs(\App\Models\User::factory()->create())->post($candidateUrl,$seller)->assertForbidden();
+        $response=$this->actingAs($admin)->post($candidateUrl,$seller)->assertOk()
+            ->assertHeader('Content-Type','application/xml; charset=UTF-8');
+        $xml=$response->getContent();
+        $this->assertStringContainsString('NOT_FOR_SUBMISSION',$xml);
+        $this->assertStringContainsString('EARSIVFATURA',$xml);
+        $this->assertStringContainsString($order->order_number,$xml);
+        $this->assertStringContainsString('Corrected Carrier',$xml);
+        $this->assertStringContainsString('private@example.test',$xml);
+        $this->assertStringContainsString('120.00',$xml);
+        $this->assertStringContainsString('3230512384',$xml);
+        $this->assertStringContainsString('11111111111',$xml);
+        $this->assertDatabaseCount('invoice_preparations',0);
+        $this->assertDatabaseCount('edm_submission_attempts',0);
+        $this->assertDatabaseCount('invoice_dispatch_requests',0);
+        $order->forceFill(['street_address'=>'Changed once more'])->save();
+        $this->post($candidateUrl,$seller)->assertRedirect()->assertSessionHasErrors('invoice');
+        config(['newtic.checkout_test_mode'=>false]);
+        $this->post($candidateUrl,$seller)->assertNotFound();
+        Http::assertSentCount(6);
         Http::assertNotSent(fn($r)=>$r->hasHeader('SOAPAction','LoadInvoiceRequest')||$r->hasHeader('SOAPAction','SendInvoiceRequest'));
     }
 
