@@ -488,10 +488,16 @@ final class EdmTestClient
             ||!preg_match('/^[A-Z0-9]{3}[0-9]{13}$/D',$trial->allocated_invoice_id??'')) throw new \DomainException('ARCHIVE_TRIAL_UNVERIFIED');
         $current=static fn()=>\App\Models\EdmSetting::query()->whereKey(1)->where('revision',$account->revision)->where('probe_status','ok')->exists();
         $status=$this->invoiceStatus($account->username,$account->password,$f::UUID,'EARSIVFATURA');
-        if (!$current()||($status['status']??null)!=='ok'||($status['data']['invoice_number']??null)!==$trial->allocated_invoice_id)
-            throw new \DomainException('ARCHIVE_STATUS_UNVERIFIED');
-        $out=['status_query'=>'matched','portal_state'=>$status['data']['portal_state'],'archive_report'=>$status['data']['archive_report'],
-            'fiscal_success_confirmed'=>false,'xml_query'=>'unconfirmed','pdf_query'=>'unconfirmed'];
+        if (!$current()) throw new \DomainException('ARCHIVE_ACCOUNT_CHANGED');
+        $matched=($status['status']??null)==='ok'&&($status['data']['invoice_number']??null)===$trial->allocated_invoice_id;
+        // Status and artifacts are independent read-only evidence. A failed
+        // status parser must not prevent exact UUID/number XML recovery.
+        $out=['status_query'=>$matched?'matched':'unconfirmed',
+            'portal_state'=>$matched?$status['data']['portal_state']:null,
+            'archive_report'=>$matched?$status['data']['archive_report']:null,
+            'status_diagnostic'=>$matched?null:($this->safeDiagnostic($status['diagnostic']??null)??'Lookup: STATUS_NUMBER_UNVERIFIED'),
+            'fiscal_success_confirmed'=>false,'xml_query'=>'unconfirmed','pdf_query'=>'unconfirmed',
+            'xml_diagnostic'=>null,'pdf_diagnostic'=>null];
         foreach (['xml','pdf'] as $format) {
             if ($format==='pdf'&&$out['xml_query']!=='matched') break;
             $result=$this->read($account->username,$account->password,function($session)use($f,$trial,$format,$current){
@@ -516,15 +522,22 @@ final class EdmTestClient
                 }
                 throw new EdmLookupFailure('GETINVOICE_EMPTY_RESULT');
             });
-            if (($result['status']??null)==='ok'&&$current()) {
-                EdmSandboxDocuments::store($f::UUID,$account->revision,$trial->allocated_invoice_id,$format,$result['data']['bytes']);
-                $out[$format.'_query']='matched';
-                if ($format==='xml') $out['signature_element_present']=$result['data']['signature_present'];
-            }
+            if (!$current()) throw new \DomainException('ARCHIVE_ACCOUNT_CHANGED');
+            if (($result['status']??null)==='ok') {
+                try {
+                    EdmSandboxDocuments::store($f::UUID,$account->revision,$trial->allocated_invoice_id,$format,$result['data']['bytes']);
+                    $out[$format.'_query']='matched';
+                    if ($format==='xml') $out['signature_element_present']=$result['data']['signature_present'];
+                } catch (\DomainException $e) {
+                    $out[$format.'_diagnostic']=$this->safeDiagnostic('Lookup: '.$e->getMessage())??'Lookup: ARTIFACT_STORAGE_UNCONFIRMED';
+                }
+            } else $out[$format.'_diagnostic']=$this->safeDiagnostic($result['diagnostic']??null)??'Lookup: ARTIFACT_UNCONFIRMED';
         }
         if (!$current()) throw new \DomainException('ARCHIVE_ACCOUNT_CHANGED');
         $db::table('edm_sandbox_trials')->where('uuid',$f::UUID)->where('account_revision',$account->revision)->update([
-            'status_query'=>$out['status_query'],'xml_query'=>$out['xml_query'],'pdf_query'=>$out['pdf_query'],'updated_at'=>now()]);
+            'status_query'=>$out['status_query'],'xml_query'=>$out['xml_query'],'pdf_query'=>$out['pdf_query'],
+            'first_status_diagnostic'=>$trial->first_status_diagnostic??$out['status_diagnostic'],
+            'first_xml_diagnostic'=>$trial->first_xml_diagnostic??$out['xml_diagnostic'],'updated_at'=>now()]);
         return $out;
     }
 
