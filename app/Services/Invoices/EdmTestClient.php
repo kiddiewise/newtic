@@ -487,6 +487,8 @@ final class EdmTestClient
         $db=\Illuminate\Support\Facades\DB::class;
         if (!EdmStoreScope::sandboxOrders()||EdmStoreScope::website()!==EdmSandboxSmokeFixture::STAGING_URL)
             throw new \DomainException('ARCHIVE_SCOPE');
+        if ($db::table('edm_archive_final_trials')->where('uuid',$f::UUID)->exists())
+            throw new \DomainException('ARCHIVE_DRAFT_EVIDENCE_FROZEN');
         $account=\App\Models\EdmSetting::query()->findOrFail(1);
         $trial=$db::table('edm_sandbox_trials')->where('uuid',$f::UUID)->where('account_revision',$account->revision)->first();
         if (!$account->configured()||$account->probe_status!=='ok'||!$trial||$trial->load_status!=='draft_acknowledged'
