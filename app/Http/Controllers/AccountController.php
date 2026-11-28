@@ -126,6 +126,17 @@ class AccountController extends Controller
         return view('store.account', compact('user','addresses','orders','marketingContact'));
     }
 
+    public function downloadLiveInvoice(Request $request,\App\Models\Order $order,string $format): \Illuminate\Http\Response
+    {
+        $service=app(\App\Services\Invoices\EdmLiveInvoiceService::class);
+        $id=$service->customerInvoiceId($order->id,$request->user()->id);
+        abort_unless($id,404);
+        try {$file=$service->download($id,$format);}catch(\Throwable){abort(404);}
+        return response($file['bytes'],200,['Content-Type'=>$format==='pdf'?'application/pdf':'application/xml',
+            'Content-Disposition'=>'attachment; filename="'.$file['number'].'.'.$format.'"',
+            'Cache-Control'=>'private, no-store, max-age=0','X-Content-Type-Options'=>'nosniff','Content-Security-Policy'=>"sandbox; default-src 'none'"]);
+    }
+
     public function downloadTestInvoice(Request $request,\App\Models\Order $order,string $format): \Illuminate\Http\Response
     {
         abort_unless((int)$order->user_id===(int)$request->user()->id,404);

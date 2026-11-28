@@ -30,7 +30,7 @@ final class EdmInstallationReadiness
             'merchant_archive_acceptance'=>$connected&&EdmMerchantProfile::proven($a,'EARSIVFATURA'),
             'signature_verifier_available'=>str_starts_with($binary,'/')&&is_file($binary)&&is_executable($binary)&&function_exists('proc_open'),
             'signature_trust_configured'=>(bool)$trust,
-            'live_transport_enabled'=>false,
+            'live_transport_enabled'=>EdmLiveConfiguration::active()&&!config('newtic.checkout_test_mode',true),
         ];
     }
 }

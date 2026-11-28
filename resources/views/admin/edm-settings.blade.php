@@ -3,7 +3,8 @@
 @section('content')
 <section class="admin-panel">
   <h2>Bu mağazanın EDM hazırlık kontrolü</h2>
-  <p>Her kurulum kendi alan adı, hesap doğrulaması ve belge kanıtlarıyla değerlendirilir. Canlı gönderim kapalıdır.</p>
+  <p>Her kurulum kendi alan adı, hesap doğrulaması ve belge kanıtlarıyla değerlendirilir. Canlı gönderim, ayrı doğrulanmış hesap ve mağaza ayarı üzerinden yönetilir.</p>
+  <p><a class="admin-primary" href="{{ route('admin.edm.live') }}">Test / Canlı ortam yönetimi</a></p>
   @foreach(['canonical_https_url'=>'HTTPS mağaza adresi','sandbox_checkout'=>'Test siparişi modu','account_verified'=>'EDM hesap doğrulaması','invoice_tables'=>'Fatura tabloları','einvoice_fixture_ready'=>'e-Fatura test rotası','archive_draft_ready'=>'e-Arşiv test taslağı','archive_final_ready'=>'e-Arşiv test gönderimi','merchant_profile_verified'=>'Mağazaya özel gönderici profili','merchant_einvoice_acceptance'=>'Mağazanın e-Fatura kabul testi','merchant_archive_acceptance'=>'Mağazanın e-Arşiv kabul testi','identified_recipient_scope'=>'Kimlikli test alıcı kapsamı','signature_verifier_available'=>'XML imza doğrulama aracı','signature_trust_configured'=>'Sabitlenmiş güvenilir test sertifikası'] as $key=>$label)
     <div class="admin-detail-line"><span>{{ $label }}</span><strong>{{ $installationReadiness[$key] ? 'Hazır' : 'Kontrol gerekli' }}</strong></div>
   @endforeach
@@ -17,7 +18,7 @@
 <div class="admin-dashboard-grid">
   <section class="admin-panel">
     <div class="admin-editor-heading"><span class="admin-editor-heading-icon"><x-admin-icon name="settings"/></span><div><h2>EDM</h2><p>Test hesabı</p></div></div>
-    <p>Bu aşamada bağlantı, kontör, firma, mükellefiyet ve fatura durum sorguları yapılabilir. Canlı fatura gönderimi ve otomatik faturalandırma kapalıdır.</p>
+    <p>Bu aşamada bağlantı, kontör, firma, mükellefiyet ve fatura durum sorguları yapılabilir. Bu form yalnızca test hesabını yönetir. Canlı hesap için ortam yönetimini kullanın.</p>
     <form method="POST" action="{{ route('admin.edm.update') }}" class="admin-form">
       @csrf @method('PATCH')
       <label>Test kullanıcı adı<input name="edm_username" type="text" required maxlength="255" autocomplete="off" placeholder="{{ $configured ? 'Kaydedildi — değiştirmek için yeniden girin' : 'EDM test kullanıcı adı' }}"></label>

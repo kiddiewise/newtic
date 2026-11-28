@@ -23,6 +23,6 @@ final class EdmStoreScope
     /** Order transport remains test-only and separately requires account evidence. */
     public static function sandboxOrders(): bool
     {
-        return self::website()!==null && (bool)config('newtic.checkout_test_mode',true);
+        return self::website()!==null && (bool)config('newtic.checkout_test_mode',true) && !EdmLiveConfiguration::active();
     }
 }

@@ -136,6 +136,7 @@ Route::post('/siparis/onay/{order}/odeme-bildir', [PaymentNotificationController
 
 Route::prefix('hesabim')->name('account.')->middleware('auth')->group(function () {
     Route::get('/', [AccountController::class, 'index'])->name('index');
+    Route::get('/siparis/{order}/fatura/{format}',[AccountController::class,'downloadLiveInvoice'])->where('format','pdf|xml')->middleware('throttle:12,1,customer-live-docs')->name('orders.live-invoice');
     Route::get('/siparis/{order}/test-belge/{format}',[AccountController::class,'downloadTestInvoice'])->where('format','pdf|xml')->middleware('throttle:12,1,customer-test-docs')->name('orders.test-invoice');
     Route::get('/adresler', [CustomerAddressController::class, 'index'])->name('addresses.index');
     Route::get('/adresler/yeni', [CustomerAddressController::class, 'create'])->name('addresses.create');
@@ -279,6 +280,13 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', EnsureUserIsAdmin::c
         ->middleware('throttle:10,1')->name('analytics.export');
     Route::get('/analitik-merkezi/canli', [AnalyticsCenterController::class, 'live'])
         ->middleware('throttle:30,1')->name('analytics.live');
+    Route::get('/fatura-ayarlari/edm/canli',[\App\Http\Controllers\Admin\EdmLiveController::class,'index'])->name('edm.live');
+    Route::post('/fatura-ayarlari/edm/canli/hesap',[\App\Http\Controllers\Admin\EdmLiveController::class,'configure'])->middleware('throttle:edm-settings')->name('edm.live.configure');
+    Route::post('/fatura-ayarlari/edm/canli/ortam',[\App\Http\Controllers\Admin\EdmLiveController::class,'select'])->middleware('throttle:edm-settings')->name('edm.live.select');
+    Route::post('/fatura-ayarlari/edm/canli/siparis/{order}/taslak',[\App\Http\Controllers\Admin\EdmLiveController::class,'load'])->middleware('throttle:4,1')->name('edm.live.load');
+    Route::post('/fatura-ayarlari/edm/canli/fatura/{invoice}/gonder',[\App\Http\Controllers\Admin\EdmLiveController::class,'send'])->whereNumber('invoice')->middleware('throttle:4,1')->name('edm.live.send');
+    Route::post('/fatura-ayarlari/edm/canli/fatura/{invoice}/durum',[\App\Http\Controllers\Admin\EdmLiveController::class,'refresh'])->whereNumber('invoice')->middleware('throttle:edm-lookup')->name('edm.live.refresh');
+    Route::get('/fatura-ayarlari/edm/canli/fatura/{invoice}/{format}',[\App\Http\Controllers\Admin\EdmLiveController::class,'download'])->whereNumber('invoice')->where('format','xml|pdf')->name('edm.live.download');
     Route::post('/fatura-ayarlari/edm/magaza-profili',[\App\Http\Controllers\Admin\EdmSettingsController::class,'configureMerchant'])->middleware('throttle:edm-lookup')->name('edm.merchant');
     Route::post('/fatura-ayarlari/edm/sorgula', [\App\Http\Controllers\Admin\EdmSettingsController::class, 'lookup'])->middleware('throttle:edm-lookup')->name('edm.lookup');
     Route::get('/fatura-ayarlari/edm/sorgula', fn () => redirect()->route('admin.edm.edit'));

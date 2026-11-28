@@ -110,13 +110,14 @@ final class UblSaleCandidate
      * to a synthetic test or transaction-specific anonymous consumer eligibility.
      * This is not a fiscal policy decision, and there is no submission route.
      */
-    public function archive(InvoicePreparation $draft,array $seller,array $buyer,string $issueDate,string $orderNumber,string $orderDate,string $website,string $paymentMethod,?string $intermediary,\DateTimeInterface $paidAt,\DateTimeInterface $dispatchedAt,string $carrierVkn,string $carrierTitle,string $series,bool $anonymousArchivePermitted=false,bool $providerDraft=false): array
+    public function archive(InvoicePreparation $draft,array $seller,array $buyer,string $issueDate,string $orderNumber,string $orderDate,string $website,string $paymentMethod,?string $intermediary,\DateTimeInterface $paidAt,\DateTimeInterface $dispatchedAt,string $carrierVkn,string $carrierTitle,string $series,bool $anonymousArchivePermitted=false,bool $providerDraft=false,bool $liveDraft=false): array
     {
         if (!preg_match('/^[A-Z0-9]{3}$/D',$series) || in_array($series,['GIB','ABC'],true)) throw new DomainException('İnternet satışına özel belge serisi seçilmeli.');
         $this->field($buyer,'email',254);
-        $account=$providerDraft?\App\Models\EdmSetting::query()->find(1):null;
-        $merchant=$providerDraft?EdmMerchantProfile::current($account):null;
-        if ($providerDraft && (!EdmMerchantProfile::scope($account)
+        if ($liveDraft && (!$providerDraft||$seller!==EdmLiveConfiguration::account()->profile['seller']||$series!==EdmLiveConfiguration::account()->profile['archive_series']||$website!==EdmStoreScope::website()||!filter_var($buyer['email']??null,FILTER_VALIDATE_EMAIL))) throw new DomainException('LIVE_ARCHIVE_SCOPE');
+        $account=$providerDraft&&!$liveDraft?\App\Models\EdmSetting::query()->find(1):null;
+        $merchant=$providerDraft&&!$liveDraft?EdmMerchantProfile::current($account):null;
+        if ($providerDraft && !$liveDraft && (!EdmMerchantProfile::scope($account)
             ||$website!==EdmStoreScope::website()
             ||($seller['identifier']??null)!==($merchant['seller']['identifier']??EdmSandboxSmokeFixture::IDENTIFIER)
             ||($merchant&&($seller!==$merchant['seller']||$series!==$merchant['archive_series']))
@@ -132,7 +133,7 @@ final class UblSaleCandidate
         // Physical shipment data must be actual, not an invented future date.
         // This preliminary flow does not support invoicing before dispatch.
         if ($dispatchLocal->format('Y-m-d')>$issueDate) throw new DomainException('Bu teknik akışta sevk tarihi belge tarihinden sonra olamaz.');
-        $notes=[$providerDraft?'NEWTIC sentetik sipariş testi':'İnternet satışı teknik adayı.', 'Web adresi: '.$website,
+        $notes=[$liveDraft?'İnternet satışı':($providerDraft?'NEWTIC sentetik sipariş testi':'İnternet satışı teknik adayı.'), 'Web adresi: '.$website,
             'Ödeme şekli: '.str_replace('/ ','/',$paymentMethod),
             'Ödeme tarihi: '.$paidLocal->format('Y-m-d'),
             'Sevk tarihi: '.$dispatchLocal->format('Y-m-d'),

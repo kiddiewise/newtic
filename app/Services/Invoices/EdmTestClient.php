@@ -17,6 +17,14 @@ use Throwable;
 final class EdmTestClient
 {
     public const ENDPOINT = 'https://test.edmbilisim.com.tr/EFaturaEDM21ea/EFaturaEDM.svc';
+    private ?string $liveEndpoint=null;
+    private bool $liveMutation=false;
+    public static function live(string $endpoint): self
+    {
+        $client=new self;
+        $client->liveEndpoint=EdmLiveEndpoint::validate($endpoint);
+        return $client;
+    }
     private const SOAP = 'http://schemas.xmlsoap.org/soap/envelope/';
     private const SERVICE = 'http://tempuri.org/';
 
@@ -1005,6 +1013,74 @@ final class EdmTestClient
         });
     }
 
+    /** Live methods are reachable only through separately configured production transport. */
+    public function liveLoad(\App\Models\EdmLiveAccount $a,array $fields,string $uuid,string $series,int $year,callable $guard): array
+    {
+        $this->assertLive($a);
+        return $this->read($a->username,$a->password,function($session)use($a,$fields,$uuid,$series,$year,$guard){
+            $guard();
+            $this->liveMutation=true;
+            try {$reply=$this->call('LoadInvoice',$session,$fields);} finally {$this->liveMutation=false;}
+            try {return EdmNumberedDraftAck::parse($reply,$uuid,$series,$year);}
+            catch(\DomainException $e){throw new EdmLookupFailure($e->getMessage());}
+        });
+    }
+
+    public function liveStatus(\App\Models\EdmLiveAccount $a,object $row,bool $corroborated=false): array
+    {
+        $this->assertLive($a);
+        return $this->lookupInvoiceStatus($a->username,$a->password,$row->uuid,$row->profile,$corroborated&&$row->profile==='EARSIVFATURA'?$row->invoice_number:null,$corroborated&&$row->send_state!==null);
+    }
+
+    public function liveDocument(\App\Models\EdmLiveAccount $a,object $row,array $payload,string $format): array
+    {
+        $this->assertLive($a);
+        if (!in_array($format,['xml','pdf'],true)) throw new \DomainException('LIVE_FORMAT');
+        return $this->read($a->username,$a->password,function($session)use($row,$payload,$format){
+            $seller=$payload['fields']['SENDER']['vkn'];$buyer=$payload['fields']['RECEIVER']['vkn'];
+            $archive=$row->profile==='EARSIVFATURA';
+            $fallback=null;
+            foreach ([[$archive?'OUT-EARCHIVE':'OUT-EINVOICE',null],['OUT',null],[$archive?'OUT-EARCHIVE':'OUT-EINVOICE','true']] as [$direction,$archived]) {
+                try {
+                    $reply=$this->call('GetInvoice',$session,['INVOICE_SEARCH_KEY'=>array_filter([
+                        'LIMIT'=>'2','ID'=>$row->invoice_number,'UUID'=>$row->uuid,'READ_INCLUDED'=>'true','DIRECTION'=>$direction,'ISARCHIVED'=>$archived
+                    ],fn($v)=>$v!==null),'HEADER_ONLY'=>'N','INVOICE_CONTENT_TYPE'=>strtoupper($format)]);
+                } catch(EdmLookupFailure $e){if ($e->safeCode==='EDM_11017') continue;throw $e;}
+                $children=[];foreach($reply->childNodes as $node) if($node instanceof DOMElement) $children[]=$node;
+                if (!$children||(count($children)===1&&$children[0]->localName==='REQUEST_RETURN'&&$this->value($children[0],'RETURN_CODE')==='0')) continue;
+                if ($format==='pdf') return ['bytes'=>EdmSandboxDocuments::pdf($reply,$row->uuid,$row->invoice_number,$row->profile,$buyer,$seller)];
+                $e=(new EdmInvoiceXmlEvidence)->parse($reply,$row->uuid,$row->profile,$seller,$buyer,true);
+                if ($e['invoice_number']!==$row->invoice_number) throw new EdmLookupFailure('LIVE_DOCUMENT_NUMBER');
+                $artifact=['bytes'=>$e['private_xml_bytes'],'signature_present'=>$e['signature_element_present']];
+                if ($artifact['signature_present']||$row->send_state===null) return $artifact;
+                $fallback??=$artifact;
+            }
+            if ($fallback!==null) return $fallback;
+            throw new EdmLookupFailure('GETINVOICE_EMPTY_RESULT');
+        });
+    }
+
+    public function liveSend(\App\Models\EdmLiveAccount $a,object $row,array $payload,callable $guard): array
+    {
+        $this->assertLive($a);
+        return $this->read($a->username,$a->password,function($session)use($row,$payload,$guard){
+            $guard();
+            $this->liveMutation=true;
+            try {$reply=$this->call('SendInvoice',$session,['SENDER'=>$payload['fields']['SENDER'],'RECEIVER'=>$payload['fields']['RECEIVER'],
+                'INVOICE'=>['UUID'=>$row->uuid,'ID'=>$row->invoice_number]]);} finally {$this->liveMutation=false;}
+            if ($this->value($reply,'RETURN_CODE')!=='0') throw new EdmLookupFailure('SEND_RETURN_FAILED');
+            $matches=[];foreach($reply->childNodes as $node) if($node instanceof DOMElement&&$node->localName==='INVOICE') $matches[]=$node;
+            if (count($matches)!==1||strtolower($matches[0]->getAttribute('UUID'))!==strtolower($row->uuid)
+                ||$matches[0]->getAttribute('ID')!==$row->invoice_number) throw new EdmLookupFailure('SEND_ACK_IDENTITY');
+            return ['accepted_for_processing'=>true];
+        });
+    }
+
+    private function assertLive(\App\Models\EdmLiveAccount $a): void
+    {
+        if ($this->liveEndpoint===null||$this->liveEndpoint!==EdmLiveEndpoint::validate($a->endpoint)) throw new \DomainException('LIVE_TRANSPORT_SCOPE');
+    }
+
     private function validateIdentifier(#[\SensitiveParameter] string $identifier): void
     {
         if (!preg_match('/^[0-9]{10,11}$/D',$identifier) || $identifier === '11111111111') throw new RuntimeException('Invalid lookup identifier');
@@ -1054,6 +1130,7 @@ final class EdmTestClient
 
     private function call(string $method, #[\SensitiveParameter] string $session, #[\SensitiveParameter] array $fields = []): DOMElement
     {
+        if ($this->liveEndpoint!==null&&in_array($method,['LoadInvoice','SendInvoice'],true)&&!$this->liveMutation) throw new EdmLookupFailure('LIVE_MUTATION_NOT_AUTHORIZED');
         if (!in_array($method, ['Login','CheckCounter','Logout','GetCompany','CheckUser','GetInvoiceStatus','GetInvoice','LoadInvoice','SendInvoice'], true)) throw new RuntimeException('Unsupported operation');
         $doc = new DOMDocument('1.0','UTF-8');
         $envelope = $doc->appendChild($doc->createElementNS(self::SOAP,'s:Envelope'));
@@ -1066,10 +1143,10 @@ final class EdmTestClient
             'SESSION_ID'=>$session,
             'CLIENT_TXN_ID'=>(string)Str::uuid(),
             'ACTION_DATE'=>now()->toIso8601String(),
-            'REASON'=>match($method){'LoadInvoice'=>'NEWTIC controlled sandbox draft load','SendInvoice'=>'NEWTIC administrator approved sandbox draft send',default=>'NEWTIC read-only connection check'},
+            'REASON'=>$this->liveEndpoint!==null?'NEWTIC authorized live invoice operation':match($method){'LoadInvoice'=>'NEWTIC controlled sandbox draft load','SendInvoice'=>'NEWTIC administrator approved sandbox draft send',default=>'NEWTIC read-only connection check'},
             'APPLICATION_NAME'=>'NEWTIC Commerce',
             'HOSTNAME'=>'NEWTIC',
-            'CHANNEL_NAME'=>'TEST',
+            'CHANNEL_NAME'=>$this->liveEndpoint===null?'TEST':'NEWTIC',
             'COMPRESSED'=>'N',
         ] as $key=>$value) $this->append($doc,$header,$key,$value);
         foreach ($fields as $key=>$value) {
@@ -1110,7 +1187,7 @@ final class EdmTestClient
             ->withoutRedirecting()
             ->withHeaders(['SOAPAction'=>$method.'Request','Accept'=>'text/xml'])
             ->withBody($doc->saveXML(),'text/xml; charset=utf-8')
-            ->post(self::ENDPOINT);
+            ->post($this->liveEndpoint??self::ENDPOINT);
         $xml = $response->body();
         if (strlen($xml)>4194304) throw new EdmLookupFailure('RESPONSE_TOO_LARGE');
         if (preg_match('/<!DOCTYPE|<!ENTITY/i',$xml)) throw new EdmLookupFailure('UNSAFE_XML');
