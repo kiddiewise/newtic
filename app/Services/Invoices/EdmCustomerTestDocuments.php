@@ -64,7 +64,7 @@ final class EdmCustomerTestDocuments
 
     private static function authorized(int $orderId,int $customerId): ?object
     {
-        if (!EdmStoreScope::sandboxOrders()||EdmStoreScope::website()!==EdmSandboxSmokeFixture::STAGING_URL) return null;
+        if (!EdmMerchantProfile::scope(EdmSetting::query()->find(1))) return null;
         $share=DB::table('edm_test_document_shares')->where('order_id',$orderId)->where('customer_id',$customerId)->whereNull('revoked_at')->first();
         if (!$share) return null;
         try {

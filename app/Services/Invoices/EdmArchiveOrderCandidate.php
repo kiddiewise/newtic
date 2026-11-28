@@ -40,12 +40,14 @@ final class EdmArchiveOrderCandidate
                 ||($metadata['synthetic_anonymous']??null)!==($row->buyer_classification==='archive_test_anonymous'))
                 throw new DomainException('ARCHIVE_CANDIDATE_METADATA');
             $provider=$evidence!==null;
+            $merchant=EdmMerchantProfile::current($account);
             if ($provider && (!EdmArchiveOrderLoad::ready($account)
                 ||$evidence['revision']!==$account->revision
                 ||!hash_equals($evidence['metadata_digest'],hash('sha256',$row->metadata_ciphertext))
                 ||$evidence['series']!==$row->series
                 ||!\App\Models\User::query()->whereKey($evidence['actor'])->where('is_admin',true)->exists()
-                ||$metadata['seller_id']!==EdmSandboxSmokeFixture::IDENTIFIER
+                ||$metadata['seller_id']!==($merchant['seller']['identifier']??EdmSandboxSmokeFixture::IDENTIFIER)
+                ||($merchant&&$row->series!==$merchant['archive_series'])
                 ))
                 throw new DomainException('ARCHIVE_ORDER_EVIDENCE_CHANGED');
             if ($provider&&($evidence['automation_revision']??null)!==null)
@@ -53,7 +55,7 @@ final class EdmArchiveOrderCandidate
             $anonymous=$metadata['synthetic_anonymous'];
             $buyerId=InvoiceBuyerIdentifier::resolve($order,$anonymous);
             if (($buyerId==='11111111111')!==$anonymous) throw new DomainException('ARCHIVE_CANDIDATE_BUYER');
-            $seller=['identifier'=>$metadata['seller_id']]+$sellerDetails;
+            $seller=$provider&&$merchant?$merchant['seller']:['identifier'=>$metadata['seller_id']]+$sellerDetails;
             $buyer=['identifier'=>$buyerId,'address'=>$order->street_address,'city'=>$order->city,
                 'district'=>$order->district,'email'=>$provider?EdmArchiveSmokeFixture::EMAIL:$order->customer_email];
             if (strlen($buyerId)===10) {
@@ -81,7 +83,7 @@ final class EdmArchiveOrderCandidate
                 $method,$method==='ODEMEARACISI'?'PAYTR':null,$paid,$dispatch,$metadata['carrier_vkn'],
                 $metadata['carrier_title'],$row->series,$anonymous,$provider);
             if ($provider) {
-                $fields=EdmArchiveOrderLoad::fields($draft->uuid,$candidate['xml'],$candidate['header'],$row->series,$buyerId);
+                $fields=EdmArchiveOrderLoad::fields($draft->uuid,$candidate['xml'],$candidate['header'],$row->series,$buyerId,$merchant);
                 $json=json_encode($fields,JSON_THROW_ON_ERROR);
                 if (strlen($json)>2*1024*1024) throw new DomainException('ARCHIVE_ORDER_PAYLOAD_SIZE');
                 $draft->order_id=$order->id;

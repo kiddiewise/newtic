@@ -13,6 +13,7 @@ final class EdmOrderSend
     public static function archiveReady(?EdmSetting $account): bool
     {
         if (!EdmArchiveOrderLoad::ready($account)) return false;
+        if (EdmMerchantProfile::current($account)!==null) return true; // explicit per-order verified test send only
         $row=DB::table('edm_archive_final_trials')->where('uuid',EdmArchiveSmokeFixture::UUID)
             ->where('account_revision',$account->revision)->where('send_state','accepted_for_processing')
             ->where('portal_state','send_succeeded')->first();
@@ -61,6 +62,7 @@ final class EdmOrderSend
         $route=$archive?null:EdmEinvoiceOrderRoute::reserved($attempt,$a);
         if ($route!==null) EdmEinvoiceOrderRoute::assertFresh($order,$a,$route,$client);
         if ($archive) {
+            if ($merchant=EdmMerchantProfile::current($a)) EdmMerchantProfile::assertCompany($client->company($a->username,$a->password,$merchant['seller']['identifier']),$merchant,'archive');
             $buyer=EdmArchiveOrderLoad::buyer($attempt,$a);
             if ($buyer!=='11111111111'&&EdmOrderArchivePreflight::documentType($client->taxpayer($a->username,$a->password,$buyer))!=='archive_candidate')
                 throw new DomainException('ARCHIVE_SEND_BUYER_CHANGED');

@@ -742,6 +742,7 @@ final class EdmTestClient
                 ||$row->issue_date!==now('Europe/Istanbul')->toDateString()
                 ||!InvoiceDispatch::eligible()->whereKey($order->id)->exists())
                 throw new EdmLookupFailure('ARCHIVE_ORDER_CHANGED');
+            EdmArchiveOrderLoad::buyer($attempt,$current);
             if ($row->automation_revision!==null) {
                 try {EdmArchiveAutomation::assertClaim($order,$current,$row->automation_revision,$row->metadata_digest);}
                 catch(\DomainException $e){throw new EdmLookupFailure('ARCHIVE_AUTO_CONTEXT_CHANGED');}
@@ -780,19 +781,21 @@ final class EdmTestClient
         $fresh=(new InvoiceAmounts)->preview($order,$draft->shipping_rate);
         if (!hash_equals($draft->snapshot_hash,hash('sha256',json_encode($fresh,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)))) throw new \DomainException('ORDER_SNAPSHOT_CHANGED');
         $date=now('Europe/Istanbul')->toDateString();
-        $template=file_get_contents(InvoiceDispatch::templatePath());
+        $merchant=EdmMerchantProfile::current($account);
+        $template=$merchant?EdmMerchantProfile::template($account):file_get_contents(InvoiceDispatch::templatePath());
         if (!is_string($template)) throw new \DomainException('ORDER_TEMPLATE_MISSING');
         $route=EdmEinvoiceOrderRoute::current($order,$account);
+        if ($merchant&&($route['merchant']??null)!==$merchant) throw new \DomainException('MERCHANT_EINVOICE_ROUTE_REQUIRED');
         if ($route!==null) EdmEinvoiceOrderRoute::assertFresh($order,$account,$route,$this);
         $fields=EdmOrderDraftPayload::fields($draft,$date,$template,$order,$route);
         $f=EdmSandboxSmokeFixture::class;
-        $preview=(new EdmRoutingPreview($this))->inspect($account,$f::IDENTIFIER,$route['buyer']['identifier']??$f::IDENTIFIER,$f::GB,$route['alias']??$f::PK,$f::SERIES,(int)substr($date,0,4));
+        $preview=(new EdmRoutingPreview($this))->inspect($account,$merchant['seller']['identifier']??$f::IDENTIFIER,$route['buyer']['identifier']??$f::IDENTIFIER,$merchant['gb']??$f::GB,$route['alias']??$f::PK,$merchant['einvoice_series']??$f::SERIES,(int)substr($date,0,4));
         foreach (['company','sender_alias','series','recipient','recipient_alias'] as $key) if (($preview['checks'][$key]??null)!==true) throw new \DomainException('ORDER_ROUTE_UNVERIFIED');
         if (!is_int($preview['unreadable_series'])||!is_int($preview['unverified_records'])||$preview['unreadable_series']>1||$preview['unverified_records']>1) throw new \DomainException('ORDER_ROUTE_WARNINGS_CHANGED');
         $journal=new EdmSubmissionJournal;
         $attempt=$journal->claim($draft->id,$f::PROFILE,hash('sha256',json_encode($fields,JSON_THROW_ON_ERROR)),$account->revision,true);
         if ($route!==null) EdmEinvoiceOrderRoute::bind($attempt,$order,$account,$route);
-        $r=$this->read($account->username,$account->password,function($session)use($fields,$account,$draft,$f,$date,$request,$route){
+        $r=$this->read($account->username,$account->password,function($session)use($fields,$account,$draft,$f,$date,$request,$route,$merchant){
             if (!\App\Models\EdmSetting::query()->whereKey(1)->where('revision',$account->revision)->where('probe_status','ok')->exists()) throw new EdmLookupFailure('ORDER_ACCOUNT_CHANGED');
             if ($request->source==='auto') {
                 $current=\App\Models\EdmSetting::query()->find(1);
@@ -804,9 +807,9 @@ final class EdmTestClient
                 catch(\DomainException){throw new EdmLookupFailure('ORDER_TYPE_UNVERIFIED');}
             }
             $latest=InvoiceDispatch::eligible()->where('is_test',true)->find($request->order_id);
-            if (!$latest||EdmEinvoiceOrderRoute::current($latest,$account)!==$route) throw new EdmLookupFailure('EINVOICE_ROUTE_CHANGED');
+            if (!$latest||EdmMerchantProfile::current($account)!==$merchant||EdmEinvoiceOrderRoute::current($latest,$account)!==$route) throw new EdmLookupFailure('EINVOICE_ROUTE_CHANGED');
             $reply=$this->call('LoadInvoice',$session,$fields);
-            try { return EdmNumberedDraftAck::parse($reply,$draft->uuid,$f::SERIES,(int)substr($date,0,4)); }
+            try { return EdmNumberedDraftAck::parse($reply,$draft->uuid,$merchant['einvoice_series']??$f::SERIES,(int)substr($date,0,4)); }
             catch (\DomainException $e) { throw new EdmLookupFailure($e->getMessage()); }
         });
         $ack=$r['status']==='ok'&&($r['data']['draft_acknowledged']??false)===true;
@@ -897,6 +900,8 @@ final class EdmTestClient
         $f=EdmSandboxSmokeFixture::class;
         return $this->read($account->username,$account->password,function($session)use($attempt,$account,$format,$f){
             $archive=$attempt->profile==='EARSIVFATURA';
+            $merchant=EdmMerchantProfile::current($account);
+            $seller=$merchant['seller']['identifier']??$f::IDENTIFIER;
             $buyer=$archive?EdmArchiveOrderLoad::buyer($attempt,$account):(EdmEinvoiceOrderRoute::reserved($attempt,$account)['buyer']['identifier']??$f::IDENTIFIER);
             $postSend=$archive&&\Illuminate\Support\Facades\DB::table('edm_order_send_requests')->where('attempt_id',$attempt->id)
                 ->where('account_revision',$account->revision)->whereIn('state',['transport_started','accepted_for_processing','unconfirmed'])->exists();
@@ -918,14 +923,14 @@ final class EdmTestClient
                 foreach($reply->childNodes as $node) if($node instanceof DOMElement) $children[]=$node;
                 if (!$children||(count($children)===1&&$children[0]->localName==='REQUEST_RETURN'&&$this->value($children[0],'RETURN_CODE')==='0')) continue;
                 if ($format==='xml') {
-                    $e=(new EdmInvoiceXmlEvidence)->parse($reply,$attempt->uuid,$attempt->profile,$f::IDENTIFIER,$buyer,true);
+                    $e=(new EdmInvoiceXmlEvidence)->parse($reply,$attempt->uuid,$attempt->profile,$seller,$buyer,true);
                     if ($e['invoice_number']!==$attempt->observed_invoice_number) throw new EdmLookupFailure('ORDER_DOCUMENT_NUMBER_MISMATCH');
                     $artifact=['bytes'=>$e['private_xml_bytes'],'signature_present'=>$e['signature_element_present']];
                     if (!$postSend||$artifact['signature_present']) return $artifact;
                     $fallback??=$artifact;
                     continue;
                 }
-                return ['bytes'=>EdmSandboxDocuments::pdf($reply,$attempt->uuid,$attempt->observed_invoice_number,$attempt->profile,$buyer)];
+                return ['bytes'=>EdmSandboxDocuments::pdf($reply,$attempt->uuid,$attempt->observed_invoice_number,$attempt->profile,$buyer,$seller)];
             }
             if ($fallback!==null) return $fallback;
             throw new EdmLookupFailure('GETINVOICE_EMPTY_RESULT');
@@ -961,12 +966,14 @@ final class EdmTestClient
         if ($autoRevision!==null) EdmArchiveFinalAutomation::assertClaim($order,$current,$attempt->id,$autoRevision);
         $f=EdmSandboxSmokeFixture::class;
         $route=$archive?null:EdmEinvoiceOrderRoute::reserved($attempt,$account);
+        $merchant=EdmMerchantProfile::current($account);
         // Consumes the one-time transport reservation before login. Never repeat
         // even if the process dies or the provider response is unavailable.
         $claimed=\Illuminate\Support\Facades\DB::table('edm_order_send_requests')->where('attempt_id',$attempt->id)
             ->where('state','outcome_unknown')->update(['state'=>'transport_started','updated_at'=>now()]);
         if ($claimed!==1) throw new \DomainException('SEND_ALREADY_STARTED');
-        return $this->read($account->username,$account->password,function($session)use($attempt,$account,$f,$archive,$autoRevision,$route){
+        return $this->read($account->username,$account->password,function($session)use($attempt,$account,$f,$archive,$autoRevision,$route,$merchant){
+            if (EdmMerchantProfile::current($account)!==$merchant) throw new EdmLookupFailure('MERCHANT_SENDER_CHANGED');
             if ($archive) {
                 [$current,$row,$draft,$order]=EdmOrderDocuments::context($attempt->id);
                 if (!EdmOrderSend::archiveReady($current)||!EdmArchiveOrderMetadata::verified($order,$current)
@@ -986,7 +993,7 @@ final class EdmTestClient
                 if (EdmEinvoiceOrderRoute::current($order,$current)!==$route||!InvoiceDispatch::eligible()->whereKey($order->id)->exists()) throw new EdmLookupFailure('EINVOICE_ROUTE_CHANGED');
             }
             $reply=$this->call('SendInvoice',$session,[
-                'SENDER'=>['vkn'=>$f::IDENTIFIER,'alias'=>$f::GB],
+                'SENDER'=>['vkn'=>$merchant['seller']['identifier']??$f::IDENTIFIER,'alias'=>$merchant['gb']??$f::GB],
                 'RECEIVER'=>$archive?['vkn'=>EdmArchiveOrderLoad::buyer($attempt,$account),'alias'=>EdmArchiveSmokeFixture::EMAIL]:['vkn'=>$route['buyer']['identifier']??$f::IDENTIFIER,'alias'=>$route['alias']??$f::PK],
                 'INVOICE'=>['UUID'=>$attempt->uuid,'ID'=>$attempt->observed_invoice_number]]);
             if ($this->value($reply,'RETURN_CODE')!=='0') throw new EdmLookupFailure('SEND_RETURN_FAILED');

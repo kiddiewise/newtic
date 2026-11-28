@@ -4,7 +4,7 @@
 <section class="admin-panel">
   <h2>Bu mağazanın EDM hazırlık kontrolü</h2>
   <p>Her kurulum kendi alan adı, hesap doğrulaması ve belge kanıtlarıyla değerlendirilir. Canlı gönderim kapalıdır.</p>
-  @foreach(['canonical_https_url'=>'HTTPS mağaza adresi','sandbox_checkout'=>'Test siparişi modu','account_verified'=>'EDM hesap doğrulaması','invoice_tables'=>'Fatura tabloları','einvoice_fixture_ready'=>'e-Fatura test rotası','archive_draft_ready'=>'e-Arşiv test taslağı','archive_final_ready'=>'e-Arşiv test gönderimi','identified_recipient_scope'=>'Kimlikli test alıcı kapsamı','signature_verifier_available'=>'XML imza doğrulama aracı','signature_trust_configured'=>'Sabitlenmiş güvenilir test sertifikası'] as $key=>$label)
+  @foreach(['canonical_https_url'=>'HTTPS mağaza adresi','sandbox_checkout'=>'Test siparişi modu','account_verified'=>'EDM hesap doğrulaması','invoice_tables'=>'Fatura tabloları','einvoice_fixture_ready'=>'e-Fatura test rotası','archive_draft_ready'=>'e-Arşiv test taslağı','archive_final_ready'=>'e-Arşiv test gönderimi','merchant_profile_verified'=>'Mağazaya özel gönderici profili','merchant_einvoice_acceptance'=>'Mağazanın e-Fatura kabul testi','merchant_archive_acceptance'=>'Mağazanın e-Arşiv kabul testi','identified_recipient_scope'=>'Kimlikli test alıcı kapsamı','signature_verifier_available'=>'XML imza doğrulama aracı','signature_trust_configured'=>'Sabitlenmiş güvenilir test sertifikası'] as $key=>$label)
     <div class="admin-detail-line"><span>{{ $label }}</span><strong>{{ $installationReadiness[$key] ? 'Hazır' : 'Kontrol gerekli' }}</strong></div>
   @endforeach
 </section>
@@ -39,6 +39,31 @@
     <details><summary>Teknik servis bilgisi</summary><p style="overflow-wrap:anywhere">{{ $endpoint }}</p><p>SOAP 1.1 · Login / CheckCounter / GetInvoiceStatus / Logout</p></details>
   </section>
 </div>
+<section class="admin-panel" style="margin-top:16px">
+  <div class="admin-panel-title"><h2>Mağazaya özel EDM test göndericisi</h2></div>
+  <p>Alan adı otomatik alınır. Firma unvanı ve gönderici etiketi EDM'den doğrulanır. Yalnızca yetkili sentetik test siparişleri gönderilir; canlı fatura kapalıdır.</p>
+  @if($merchantProfile)
+    <div class="admin-detail-line"><span>Firma</span><strong>{{ $merchantProfile['title'] }}</strong></div>
+    <div class="admin-detail-line"><span>e-Fatura serisi</span><strong>{{ $merchantProfile['einvoice_series'] ?? 'Tanımlı değil' }}</strong></div>
+    <div class="admin-detail-line"><span>İnternet e-Arşiv serisi</span><strong>{{ $merchantProfile['archive_series'] ?? 'Tanımlı değil' }}</strong></div>
+    <p>Hesap veya alan adı değişirse yeni doğrulama gerekir. Mevcut belge kanıtı korunur.</p>
+  @else
+    <form method="POST" enctype="multipart/form-data" action="{{ route('admin.edm.merchant') }}" class="admin-form">@csrf
+      <label>Firma VKN/TCKN<input name="seller_id" required inputmode="numeric" maxlength="11" pattern="[0-9]{10,11}" autocomplete="off"></label>
+      <label>Firma adresi<input name="address" required maxlength="1000"></label>
+      <label>İlçe<input name="district" required maxlength="255"></label>
+      <label>İl<input name="city" required maxlength="255"></label>
+      <label>Vergi dairesi<input name="tax_office" required maxlength="255"></label>
+      <label>Şahıs firması adı<input name="first_name" maxlength="255"></label>
+      <label>Şahıs firması soyadı<input name="last_name" maxlength="255"></label>
+      <label>Aktif e-Fatura serisi<input name="einvoice_series" maxlength="3" pattern="[A-Z0-9]{3}"></label>
+      <label>Aktif internet e-Arşiv serisi<input name="archive_series" maxlength="3" pattern="[A-Z0-9]{3}"></label>
+      <label>e-Fatura için onaylı GİB/EDM general.xslt<input name="template" type="file" accept=".xslt,.xsl"></label>
+      <label class="admin-check"><input type="checkbox" name="confirm_synthetic" value="1" required> Bu hesap ve firmanın yalnızca yetkili sentetik testlerde kullanımını onaylıyorum.</label>
+      <button type="submit" class="admin-primary" @disabled($status!=='ok')>Mağaza profilini doğrula</button>
+    </form>
+  @endif
+</section>
 <section class="admin-panel" style="margin-top:16px">
   <div class="admin-panel-title"><h2>Firma ve fatura serileri</h2></div>
   <p>EDM test hesabınıza bağlı firmanın VKN veya TCKN bilgisini girin. Yalnızca sorgulama yapılır.</p>

@@ -45,6 +45,7 @@ final class EdmSettingsController extends Controller
                 ->select('uuid','format','byte_count')->get()->groupBy('uuid');
         }
         return response()->view('admin.edm-settings', [
+            'merchantProfile'=>\App\Services\Invoices\EdmMerchantProfile::current($settings),
             'installationReadiness'=>(new \App\Services\Invoices\EdmInstallationReadiness)->inspect(),
             'archiveUuid'=>$archiveUuid,'archiveTrial'=>$archiveTrial,'archiveFinal'=>$archiveFinal,
             'sandboxTrials'=>$trials,'sandboxDocuments'=>$documents,'sandboxFaultDetails'=>$faultDetails,
@@ -55,6 +56,21 @@ final class EdmSettingsController extends Controller
             'checkedAt'=>$settings?->checked_at,
             'endpoint'=>EdmTestClient::ENDPOINT,
         ])->header('Cache-Control','private, no-store, max-age=0');
+    }
+
+    public function configureMerchant(Request $request,\App\Services\Invoices\EdmMerchantProfile $profiles,EdmTestClient $client): RedirectResponse
+    {
+        $d=$request->validate(['seller_id'=>['required','string','regex:/^[0-9]{10,11}$/D','not_in:11111111111'],
+            'address'=>['required','string','max:1000'],'district'=>['required','string','max:255'],'city'=>['required','string','max:255'],
+            'tax_office'=>['required','string','max:255'],'first_name'=>['nullable','string','max:255'],'last_name'=>['nullable','string','max:255'],
+            'einvoice_series'=>['nullable','regex:/^[A-Z0-9]{3}$/D'],'archive_series'=>['nullable','regex:/^[A-Z0-9]{3}$/D'],
+            'template'=>['nullable','file','max:512'],'confirm_synthetic'=>['required','accepted']]);
+        try {
+            $a=EdmSetting::query()->findOrFail(1);
+            $template=$request->file('template')?->get();
+            $profiles->configure($a,$client,$request->user()->id,$d,$template);
+        } catch(Throwable) {return redirect()->route('admin.edm.edit')->withErrors(['edm'=>'Mağaza profili doğrulanamadı. EDM firma bilgisi, aktif yıl serileri, onaylı şablon veya mevcut hesap kayıtlarını kontrol edin.']);}
+        return redirect()->route('admin.edm.edit')->with('success','Mağazanın EDM test gönderici profili doğrulandı. İlk sentetik sipariş testi manuel yapılmalıdır.');
     }
 
     public function refreshArchiveSmoke(EdmTestClient $client): RedirectResponse

@@ -14,7 +14,8 @@ final class EdmArchiveOrderLoad
 {
     public static function ready(?EdmSetting $account): bool
     {
-        if (!EdmStoreScope::sandboxOrders()||EdmStoreScope::website()!==EdmSandboxSmokeFixture::STAGING_URL
+        if ($p=EdmMerchantProfile::current($account)) return is_string($p['archive_series']);
+        if (!EdmStoreScope::sandboxOrders()||!EdmMerchantProfile::legacyFor($account)
             ||!$account?->configured()||!$account->revision||$account->probe_status!=='ok') return false;
         $trial=DB::table('edm_sandbox_trials')->where('uuid',EdmArchiveSmokeFixture::UUID)
             ->where('account_revision',$account->revision)->where('load_status','draft_acknowledged')
@@ -25,7 +26,7 @@ final class EdmArchiveOrderLoad
                 ->whereIn('format',['xml','pdf'])->distinct()->count('format')===2;
     }
 
-    public static function fields(string $uuid,string $xml,array $header,string $series,string $buyerId='11111111111'): array
+    public static function fields(string $uuid,string $xml,array $header,string $series,string $buyerId='11111111111',?array $merchant=null): array
     {
         if (!preg_match('/^[0-9]{10,11}$/D',$buyerId)) throw new DomainException('ARCHIVE_ORDER_BUYER_ID');
         $details=$header['INTERNETSALESDETAILS'];
@@ -37,11 +38,11 @@ final class EdmArchiveOrderLoad
         $f=EdmSandboxSmokeFixture::class;
         $email=EdmArchiveSmokeFixture::EMAIL;
         return ['INVOICE'=>['UUID'=>$uuid,'ID'=>UblSaleCandidate::EDM_SERIAL_SENTINEL,'HEADER'=>[
-            'SENDER'=>$f::IDENTIFIER,'RECEIVER'=>$buyerId,'FROM'=>$f::GB,'TO'=>$email,
+            'SENDER'=>$merchant['seller']['identifier']??$f::IDENTIFIER,'RECEIVER'=>$buyerId,'FROM'=>$merchant['gb']??$f::GB,'TO'=>$email,
             'INTERNETSALES'=>'true','EARCHIVE'=>'true','INTERNETSALESDETAILS'=>$details,
             'INVOICESERIAL_REQUESTED'=>$series,'EARCHIVE_REPORT_SENDDATE'=>'0001-01-01','CANCEL_EARCHIVE_REPORT_SENDDATE'=>'0001-01-01',
         ],'CONTENT'=>base64_encode($xml)],
-            'SENDER'=>['vkn'=>$f::IDENTIFIER,'alias'=>$f::GB],
+            'SENDER'=>['vkn'=>$merchant['seller']['identifier']??$f::IDENTIFIER,'alias'=>$merchant['gb']??$f::GB],
             'RECEIVER'=>['vkn'=>$buyerId,'alias'=>$email],'GENERATEINVOICEIDONLOAD'=>'true'];
     }
 
@@ -59,7 +60,9 @@ final class EdmArchiveOrderLoad
             throw new DomainException('ARCHIVE_ORDER_METADATA_UNVERIFIED');
         if ($autoRevision!==null) EdmArchiveAutomation::assertClaim($order,$a,$autoRevision,$autoDigest??'');
         $meta=json_decode(Crypt::decryptString($row->metadata_ciphertext),true,512,JSON_THROW_ON_ERROR);
-        if (($meta['seller_id']??null)!==EdmSandboxSmokeFixture::IDENTIFIER||!is_bool($meta['synthetic_anonymous']??null))
+        $merchant=EdmMerchantProfile::current($a);
+        if ($merchant&&$row->series!==$merchant['archive_series']) throw new DomainException('MERCHANT_SERIES_UNVERIFIED');
+        if (($meta['seller_id']??null)!==($merchant['seller']['identifier']??EdmSandboxSmokeFixture::IDENTIFIER)||!is_bool($meta['synthetic_anonymous']??null))
             throw new DomainException('ARCHIVE_ORDER_TEST_IDENTITY');
         $p=(new EdmOrderArchivePreflight)->inspect($order,$a,$client,$meta['seller_id'],$meta['synthetic_anonymous'],$meta+['confirm_metadata'=>true]);
         if ($p['type']!==$row->buyer_classification||!$p['internet_details_prepared']||$p['checks']['amounts']!=='ok'
@@ -67,10 +70,11 @@ final class EdmArchiveOrderLoad
             throw new DomainException('ARCHIVE_ORDER_PREFLIGHT');
         $company=$client->company($a->username,$a->password,$meta['seller_id']);
         $s=EdmArchiveSeriesReadiness::inspect($company,(int)now('Europe/Istanbul')->format('Y'));
-        if (!in_array($row->series,$s['series'],true)||($company['data']['gb']??null)!==EdmSandboxSmokeFixture::GB
+        if (!in_array($row->series,$s['series'],true)||($company['data']['gb']??null)!==($merchant['gb']??EdmSandboxSmokeFixture::GB)
             ||($company['data']['unreadable_series']??99)>1||!is_string($company['data']['title']??null))
             throw new DomainException('ARCHIVE_ORDER_ROUTE');
-        $sellerDetails['name']=$company['data']['title'];
+        if ($merchant) {EdmMerchantProfile::assertCompany($company,$merchant,'archive');$sellerDetails=$merchant['seller'];}
+        else $sellerDetails['name']=$company['data']['title'];
         $r=(new EdmArchiveOrderCandidate)->reserve($orderId,$sellerDetails,[
             'revision'=>$a->revision,'metadata_digest'=>hash('sha256',$row->metadata_ciphertext),'series'=>$row->series,'actor'=>$actor,'automation_revision'=>$autoRevision,
         ]);
@@ -87,6 +91,12 @@ final class EdmArchiveOrderLoad
         $json=Crypt::decryptString($row->payload_ciphertext);
         if (!hash_equals($attempt->payload_sha256,hash('sha256',$json))) throw new DomainException('ARCHIVE_ORDER_PAYLOAD_DIGEST');
         $data=json_decode($json,true,512,JSON_THROW_ON_ERROR);
+        $merchant=EdmMerchantProfile::current($account);
+        $seller=$merchant['seller']['identifier']??EdmSandboxSmokeFixture::IDENTIFIER;
+        $gb=$merchant['gb']??EdmSandboxSmokeFixture::GB;
+        if (($data['SENDER']['vkn']??null)!==$seller||($data['SENDER']['alias']??null)!==$gb
+            ||($data['INVOICE']['HEADER']['SENDER']??null)!==$seller||($data['INVOICE']['HEADER']['FROM']??null)!==$gb)
+            throw new DomainException('MERCHANT_SENDER_CHANGED');
         $id=$data['RECEIVER']['vkn']??null;
         if (!is_string($id)||!preg_match('/^[0-9]{10,11}$/D',$id)
             ||($data['INVOICE']['HEADER']['RECEIVER']??null)!==$id

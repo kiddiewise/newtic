@@ -18,7 +18,8 @@ final class InvoiceDispatch
         return EdmStoreScope::sandboxOrders();
     }
     public static function ready(?EdmSetting $account): bool {
-        return self::staging() && $account?->configured() && $account->revision && $account->probe_status==='ok'
+        if ($p=EdmMerchantProfile::current($account)) return $p['einvoice_series']!==null&&EdmMerchantProfile::template($account)!==null;
+        return EdmMerchantProfile::legacyFor($account) && self::staging() && $account?->configured() && $account->revision && $account->probe_status==='ok'
             && DB::table('edm_sandbox_trials')->whereIn('uuid',[EdmSecondSandboxFixture::UUID,EdmSecondSandboxFixture::NAMESPACE_UUID])
             ->where('account_revision',$account->revision)->where('load_status','draft_acknowledged')
             ->whereNotNull('allocated_invoice_id')->exists()
@@ -44,7 +45,11 @@ final class InvoiceDispatch
             $order=Order::query()->lockForUpdate()->findOrFail($orderId);
             if (DB::table('edm_archive_order_metadata')->where('order_id',$orderId)->exists()) throw new DomainException('Bu sipariş için e-Arşiv hazırlığı mevcut; e-Fatura gönderimi kapalı.');
             if (!$order->is_test||!self::eligible()->whereKey($orderId)->exists()) throw new DomainException('Sipariş ödeme ve ortam koşullarını karşılamıyor.');
-            EdmEinvoiceOrderRoute::current($order,$account);
+            $route=EdmEinvoiceOrderRoute::current($order,$account);
+            if (!EdmMerchantProfile::legacyFor($account)) {
+                if (!self::ready($account)||$route===null) throw new DomainException('MERCHANT_EINVOICE_ROUTE_REQUIRED');
+                if ($source==='auto'&&!EdmMerchantProfile::proven($account,'TEMELFATURA')) throw new DomainException('MERCHANT_AUTO_REQUIRES_ACCEPTANCE');
+            }
             if ($source==='auto') EdmOrderTypeRouter::assertAutoEinvoice($order,$account);
             if ($source==='auto'&&($order->status!=='completed'||!$order->statusChanges()->where('to_status','completed')->where('created_at','>=',$account->auto_invoice_since)->exists())) throw new DomainException('Otomatik fatura koşulu sağlanmadı.');
             if (DB::table('invoice_dispatch_requests')->where('order_id',$orderId)->exists()
@@ -80,7 +85,7 @@ final class InvoiceDispatch
             ->where('started_at','<',now()->subMinutes(15))->update(['state'=>'uncertain','diagnostic'=>'WORKER_INTERRUPTED','updated_at'=>now()]);
         $account=EdmSetting::query()->find(1);
         if (!self::ready($account)) return ['processed'=>0,'connection_pending'=>true];
-        if ($account->auto_invoice&&$account->auto_invoice_since) {
+        if ($account->auto_invoice&&$account->auto_invoice_since&&(EdmMerchantProfile::current($account)===null||EdmMerchantProfile::proven($account,'TEMELFATURA'))) {
             $ids=self::pending()->whereNotExists(fn($q)=>$q->selectRaw('1')->from('edm_archive_order_metadata as m')->whereColumn('m.order_id','orders.id'))->where('orders.is_test',true)->where('orders.status','completed')
                 ->whereHas('statusChanges',fn($q)=>$q->where('to_status','completed')->where('created_at','>=',$account->auto_invoice_since))
                 ->leftJoin('edm_order_type_decisions as t',fn($join)=>$join->on('t.order_id','=','orders.id')->where('t.account_revision',$account->revision))

@@ -30,6 +30,8 @@ final class EdmArchiveOrderMetadata
         if (!EdmStoreScope::sandboxOrders()||!$order->is_test||!$account->configured()||$account->probe_status!=='ok')
             throw new DomainException('ARCHIVE_METADATA_SCOPE');
         if (!preg_match('/^[A-Z0-9]{3}$/D',$series)||!($metadata['confirm_metadata']??false)) throw new DomainException('ARCHIVE_METADATA_CONFIRMATION');
+        $merchant=EdmMerchantProfile::current($account);
+        if ($merchant&&($sellerId!==$merchant['seller']['identifier']||$series!==$merchant['archive_series'])) throw new DomainException('MERCHANT_ROUTE_MISMATCH');
         $initial=DB::table('edm_archive_order_metadata')->where('order_id',$order->id)->first();
         if ($replace!==($initial!==null)) throw new DomainException('ARCHIVE_METADATA_CONFIRMATION');
         // Capture before read-only provider queries; recheck source under order lock before persisting.

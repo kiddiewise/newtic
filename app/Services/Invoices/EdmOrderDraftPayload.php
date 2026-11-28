@@ -20,7 +20,7 @@ final class EdmOrderDraftPayload
         // anonymized path, even for test orders.
         if ($order!==null && (!InvoiceDispatch::staging()||!$order->is_test||$order->id!==$draft->order_id))
             throw new DomainException('ORDER_DATA_SCOPE');
-        if (EdmStoreScope::website()!==EdmSandboxSmokeFixture::STAGING_URL) $order=null;
+        if (!EdmMerchantProfile::legacy()&&empty($route['merchant'])) $order=null;
         if ($order===null) {
             foreach ($snapshot['lines'] as $i=>&$line) $line['label']=$line['kind']==='shipping'?'Kargo':'Ürün '.($i+1);
             unset($line);
@@ -30,7 +30,8 @@ final class EdmOrderDraftPayload
         $f=EdmSandboxSmokeFixture::class;
         $party=['identifier'=>$f::IDENTIFIER,'name'=>'EDM Bilişim Sistemleri ve Danışmanlık Hizmetleri A.Ş.',
             'address'=>'Cansızoğlu işhanı No:7/35 Mecidiyeköy','district'=>'Şişli','city'=>'İstanbul','tax_office'=>'Esenler'];
-                $buyer=$party;
+        if (isset($route['merchant'])) $party=$route['merchant']['seller'];
+        $buyer=$party;
         if ($order!==null) {
             // Keep the verified EDM sandbox VKN/aliases. Site-entered test
             // recipient names and addresses are included in UBL note, not
@@ -70,9 +71,9 @@ final class EdmOrderDraftPayload
         $xml=$doc->saveXML();
         EdmUblNamespace::assertTransport($xml);
         (new UblCandidatePreflight)->validateProviderDraft($xml,$snapshot,$draft->uuid,$f::PROFILE);
-        $fields=EdmSandboxLoadPayload::fields($xml,$draft->uuid,$f::PROFILE,$f::GB,$route['alias']??$f::PK);
+        $fields=EdmSandboxLoadPayload::fields($xml,$draft->uuid,$f::PROFILE,$route['merchant']['gb']??$f::GB,$route['alias']??$f::PK);
         $header=$fields['INVOICE']['HEADER'];
-        $fields['INVOICE']['HEADER']=array_slice($header,0,6,true)+['INVOICESERIAL_REQUESTED'=>$f::SERIES]+array_slice($header,6,null,true);
+        $fields['INVOICE']['HEADER']=array_slice($header,0,6,true)+['INVOICESERIAL_REQUESTED'=>$route['merchant']['einvoice_series']??$f::SERIES]+array_slice($header,6,null,true);
         $fields['GENERATEINVOICEIDONLOAD']='true';
         return $fields;
     }
