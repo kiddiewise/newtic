@@ -1263,7 +1263,7 @@ final class EdmSubmissionJournalTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_portable_store_can_queue_only_test_orders_and_requires_account_proof(): void
+    public function test_portable_store_requires_its_own_profile_before_queueing_test_orders(): void
     {
         config(['app.url'=>'https://independent-shop.example.test','newtic.checkout_test_mode'=>true]);
         Http::preventStrayRequests();
@@ -1272,15 +1272,15 @@ final class EdmSubmissionJournalTest extends TestCase
         $test=$this->dispatchOrder();
         $live=$this->dispatchOrder('completed',true,false);
         $service=app(\App\Services\Invoices\InvoiceDispatch::class);
-        $service->enqueue($test->id,null,null);
-        $this->assertDatabaseHas('invoice_dispatch_requests',['order_id'=>$test->id,'state'=>'queued']);
+        try {$service->enqueue($test->id,null,null);$this->fail('Unverified merchant accepted');}catch(DomainException $e){$this->assertSame('MERCHANT_EINVOICE_ROUTE_REQUIRED',$e->getMessage());}
+        $this->assertDatabaseCount('invoice_dispatch_requests',0);
         $this->assertTrue($service->process()['connection_pending']);
         config(['newtic.checkout_test_mode'=>false]);
         try {
             $service->enqueue($live->id,null,null);
             $this->fail('Live order accepted by sandbox worker');
         } catch (DomainException $e) {}
-        $this->assertDatabaseCount('invoice_dispatch_requests',1);
+        $this->assertDatabaseCount('invoice_dispatch_requests',0);
         $this->assertTrue($service->process()['connection_pending']);
         Http::assertNothingSent();
     }
