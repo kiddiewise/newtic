@@ -19,7 +19,7 @@ final class EdmArchiveFinalAutomation
             ||!$claim||$claim->account_revision!==$account->revision||$claim->configuration_revision!==$revision
             ||$claim->state!=='acknowledged'||$claim->final_state!=='processing'
             ||!$load||$load->automation_revision!==$revision||$load->account_revision!==$account->revision
-            ||$load->state!=='draft_acknowledged'||!$meta
+            ||$load->state!=='draft_acknowledged'||!$meta||!EdmArchiveAutomation::allows($config,$meta->buyer_classification)
             ||!hash_equals($claim->metadata_digest,hash('sha256',$meta->metadata_ciphertext))
             ||!hash_equals($claim->metadata_digest,$load->metadata_digest)
             ||!$order->is_test||$order->status!=='completed'||!EdmArchiveOrderMetadata::verified($order,$account)
