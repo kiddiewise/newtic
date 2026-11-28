@@ -879,7 +879,7 @@ final class EdmTestClient
         $f=EdmSandboxSmokeFixture::class;
         return $this->read($account->username,$account->password,function($session)use($attempt,$account,$format,$f){
             $archive=$attempt->profile==='EARSIVFATURA';
-            $buyer=$archive?'11111111111':$f::IDENTIFIER;
+            $buyer=$archive?EdmArchiveOrderLoad::buyer($attempt,$account):$f::IDENTIFIER;
             foreach (['OUT',$archive?'OUT-EARCHIVE':'OUT-EINVOICE',null] as $direction) {
                 if (!\App\Models\EdmSetting::query()->whereKey(1)->where('revision',$account->revision)->where('probe_status','ok')->exists()) throw new EdmLookupFailure('ORDER_ACCOUNT_CHANGED');
                 try {
@@ -955,7 +955,7 @@ final class EdmTestClient
             if (!\App\Models\EdmSetting::query()->whereKey(1)->where('revision',$account->revision)->where('probe_status','ok')->exists()) throw new EdmLookupFailure('ORDER_ACCOUNT_CHANGED');
             $reply=$this->call('SendInvoice',$session,[
                 'SENDER'=>['vkn'=>$f::IDENTIFIER,'alias'=>$f::GB],
-                'RECEIVER'=>$archive?['vkn'=>'11111111111','alias'=>EdmArchiveSmokeFixture::EMAIL]:['vkn'=>$f::IDENTIFIER,'alias'=>$f::PK],
+                'RECEIVER'=>$archive?['vkn'=>EdmArchiveOrderLoad::buyer($attempt,$account),'alias'=>EdmArchiveSmokeFixture::EMAIL]:['vkn'=>$f::IDENTIFIER,'alias'=>$f::PK],
                 'INVOICE'=>['UUID'=>$attempt->uuid,'ID'=>$attempt->observed_invoice_number]]);
             if ($this->value($reply,'RETURN_CODE')!=='0') throw new EdmLookupFailure('SEND_RETURN_FAILED');
             $matches=[];
