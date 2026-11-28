@@ -164,6 +164,27 @@ final class InvoiceCenterController extends Controller
             ->header('Cache-Control','private, no-store, max-age=0');
     }
 
+    public function archiveCandidate(Request $request,\App\Models\Order $order,\App\Services\Invoices\EdmArchiveOrderCandidate $service): Response|RedirectResponse
+    {
+        abort_unless(\App\Services\Invoices\EdmStoreScope::sandboxOrders()&&$order->is_test,404);
+        $data=$request->validate([
+            'name'=>['nullable','string','max:255'],'first_name'=>['nullable','string','max:255'],
+            'last_name'=>['nullable','string','max:255'],'address'=>['required','string','max:1000'],
+            'district'=>['required','string','max:255'],'city'=>['required','string','max:255'],
+            'tax_office'=>['nullable','string','max:255'],'confirm_local'=>['required','accepted'],
+        ]);
+        unset($data['confirm_local']);
+        $data=array_filter($data,static fn($value)=>$value!==null);
+        try {$candidate=$service->build($order->id,$data);}
+        catch(Throwable) {return redirect()->route('admin.invoices.index')->withErrors(['invoice'=>'e-Arşiv teknik XML hazırlanamadı. Güncel hazırlık, taraf kimlik/adres ve KDV bilgilerini kontrol edin. EDM gönderimi yapılmadı.']);}
+        return response($candidate['xml'],200,[
+            'Content-Type'=>'application/xml; charset=UTF-8',
+            'Content-Disposition'=>'attachment; filename="newtic-arsiv-teknik-'.$candidate['uuid'].'.xml"',
+            'Cache-Control'=>'private, no-store, max-age=0','X-Content-Type-Options'=>'nosniff',
+            'Content-Security-Policy'=>"sandbox; default-src 'none'",
+        ]);
+    }
+
     public function classifyBuyer(Request $request,EdmTestClient $client): Response
     {
         abort_unless(\App\Services\Invoices\InvoiceDispatch::staging(),404);
