@@ -18,6 +18,9 @@ final class InvoicePreparationService
     {
         return DB::transaction(function () use ($order,$shippingRate) {
             $locked = Order::query()->lockForUpdate()->findOrFail($order->getKey());
+            if (DB::table('edm_archive_order_metadata')->where('order_id',$locked->getKey())->exists()) {
+                throw new DomainException('Bu sipariş için e-Arşiv hazırlığı mevcut; eski fatura taslağı oluşturulamaz.');
+            }
             if ($locked->status === 'cancelled') throw new DomainException('İptal edilen sipariş için taslak oluşturulamaz.');
             if ($locked->shipping_cents === 0) $shippingRate = null;
             $amounts = $this->amounts->preview($locked,$shippingRate);
