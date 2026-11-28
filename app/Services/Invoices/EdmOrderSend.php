@@ -12,11 +12,19 @@ final class EdmOrderSend
     /** The fixed synthetic rehearsal must have completed before order final send. */
     public static function archiveReady(?EdmSetting $account): bool
     {
-        return EdmArchiveOrderLoad::ready($account)
-            && DB::table('edm_archive_final_trials')->where('uuid',EdmArchiveSmokeFixture::UUID)
-                ->where('account_revision',$account->revision)->where('send_state','accepted_for_processing')
-                ->where('portal_state','send_succeeded')->where('signature_present',true)
-                ->whereNotNull('final_xml_sha256')->whereNotNull('final_pdf_sha256')->exists();
+        if (!EdmArchiveOrderLoad::ready($account)) return false;
+        $row=DB::table('edm_archive_final_trials')->where('uuid',EdmArchiveSmokeFixture::UUID)
+            ->where('account_revision',$account->revision)->where('send_state','accepted_for_processing')
+            ->where('portal_state','send_succeeded')->where('signature_present',true)->first();
+        if (!$row) return false;
+        try {
+            foreach (['xml','pdf'] as $format) {
+                $bytes=base64_decode(\Illuminate\Support\Facades\Crypt::decryptString($row->{'final_'.$format.'_ciphertext'}),true);
+                $digest=$row->{'final_'.$format.'_sha256'};
+                if (!is_string($bytes)||!is_string($digest)||$bytes===''||strlen($bytes)>2*1024*1024||!hash_equals($digest,hash('sha256',$bytes))) return false;
+            }
+        } catch (\Throwable) {return false;}
+        return true;
     }
 
     public static function assertArchiveRecipient(string $xml): void
