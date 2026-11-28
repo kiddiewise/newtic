@@ -460,6 +460,42 @@ jobs:
           grep -Fq '.newtic-admin-signin' deployed-admin.css
           echo "Staging storefront, admin login and published admin stylesheet verified"
 
+
+  report_edm_staging_evidence:
+    name: Report redacted EDM staging evidence
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.NEWTIC_DEPLOY_ENABLED == 'true' && !contains(github.event.head_commit.message, '[package-only]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      - name: Read current archive test evidence without submitting an invoice
+        env:
+          SSH_KEY: ${{ secrets.NEWTIC_SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.NEWTIC_SSH_KNOWN_HOSTS }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          state=error
+          description="Staging evidence unavailable"
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/newtic-evidence-key
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/newtic-evidence-key ~/.ssh/known_hosts
+          if [[ -s ~/.ssh/newtic-evidence-key && -s ~/.ssh/known_hosts ]] && timeout 90 ssh -p 65002 -i ~/.ssh/newtic-evidence-key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=15 u880685189@147.79.123.121 'cd "$HOME/domains/powderblue-dinosaur-538060.hostingersite.com/newtic" && php artisan edm:archive-trial-summary --no-ansi' > "$RUNNER_TEMP/edm-evidence.json" 2>/dev/null; then
+            if summary=$(python3 -c 'import json,re,sys; d=json.load(open(sys.argv[1])); assert d["draft"] in ("no_trial","reserved_unknown","unconfirmed","draft_acknowledged"); assert all(d[k] in ("matched","unconfirmed") for k in ("status","xml","pdf")); c=d.get("code"); assert c is None or re.fullmatch(r"EDM_[0-9]{1,6}",c); print("success" if d["draft"]=="draft_acknowledged" and all(d[k]=="matched" for k in ("status","xml","pdf")) else "failure"); print("draft="+d["draft"]+"; status="+d["status"]+"; XML="+d["xml"]+"; PDF="+d["pdf"]+("; "+c if c else ""))' "$RUNNER_TEMP/edm-evidence.json" 2>/dev/null); then
+              state=$(printf '%s\n' "$summary" | head -n 1)
+              description=$(printf '%s\n' "$summary" | tail -n 1)
+            fi
+          fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f state="$state" -f context="NEWTIC/EDM-test-evidence" -f description="$description" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null
+
+
   publish_customer_candidate:
     name: Publish permanent, versioned customer package
     needs: test
