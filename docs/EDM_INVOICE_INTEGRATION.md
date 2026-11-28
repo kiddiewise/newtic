@@ -202,3 +202,7 @@ Only on the original sandbox store and account, after the corrected synthetic fi
 ## v1.0.65 — authenticated customer test document access
 
 An administrator may explicitly share matched archive order draft XML/PDF only on the original sandbox store. Access is bound to the original order owner, account revision, invoice number and exact document hashes. It is revoked on changed order evidence, mismatching status or artifacts, ownership change, account change, or explicit admin revocation. The storefront and download filename label all files as test drafts; never fiscal invoices. No guest links or email delivery. Production delivery and final issuance remain separate acceptance gates.
+
+### Archive status discrepancy observed on staging
+
+The corrected test archive was acknowledged as AEV2026000000873 and exact provider XML/PDF were both matched in the v1.0.64 deployment. GetInvoiceStatus rejected the archive flag (STATUS_ARCHIVE_MISMATCH). A narrowly scoped secondary read-only lookup may corroborate an explicitly false flag only if the independent archive XML/PDF match the same ETTN, number, profile, parties and amounts, and the status row has that exact number and draft state. Persist a distinct matched_via_xml warning; do not count it as fully matched in CI or as fiscal approval. Other flag shapes, identity/profile contradictions and non-draft states remain blocked. The provisional smoke gate may permit sandbox-only draft testing with such evidence; final send remains unavailable.
