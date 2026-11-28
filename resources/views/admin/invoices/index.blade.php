@@ -18,7 +18,7 @@
     <label>Kargo KDV oranı<select name="shipping_vat_rate"><option value="">Belirlenmedi</option>@foreach([1,10,20] as $rate)<option value="{{ $rate }}" @selected((int)$shippingVat===$rate)>%{{ $rate }}</option>@endforeach</select></label>
     <button type="submit" class="admin-secondary">Ayarları kaydet</button>
   </form>
-  @if($canQueue && \App\Services\Invoices\EdmStoreScope::website()===\App\Services\Invoices\EdmSandboxSmokeFixture::STAGING_URL)
+  @if($canQueue && $merchantScope)
     <details><summary>Otomatik e-Arşiv test taslakları {{ $archiveAuto ? '(Açık)' : '(Kapalı)' }}</summary>
       <form method="POST" action="{{ route('admin.invoices.archive-automation') }}" class="admin-form">@csrf
         <input type="hidden" name="enabled" value="1">
@@ -59,7 +59,7 @@
   <div class="admin-form">
     <label>Kargo KDV oranı (gerekirse)<select name="shipping_rate" form="invoice-bulk"><option value="">Kayıtlı oranı kullan</option>@foreach([1,10,20] as $rate)<option value="{{ $rate }}">%{{ $rate }}</option>@endforeach</select></label>
     <label>Eksik ürün KDV oranı (eski siparişler)<select name="missing_product_rate" form="invoice-bulk"><option value="">Yalnızca kayıtlı ürün oranlarını kullan</option>@foreach([1,10,20] as $rate)<option value="{{ $rate }}">%{{ $rate }}</option>@endforeach</select></label>
-    <p>Toplu oluşturma test amaçlıdır: önceden doğrulanmış alıcı rotası varsa o rota, yoksa EDM örnek kimliği kullanılır. Resmî fatura oluşturmaz. e-Arşiv için sipariş ön kontrolünü ve doğrulanmış test yükleme seçeneğini kullanın.</p>
+    <p>Toplu oluşturma test amaçlıdır: yeni mağazalarda doğrulanmış alıcı rotası zorunludur. Yalnızca eski teknik prova mağazasında EDM örnek kimliği kullanılabilir. Resmî fatura oluşturmaz. e-Arşiv için sipariş ön kontrolünü ve doğrulanmış test yükleme seçeneğini kullanın.</p>
     <p>Seçim yalnızca KDV bilgisi boş ürün satırlarını tamamlar. Mevcut oranları değiştirmez. Farklı oranlı eski ürünler için siparişleri ayrı ayrı kontrol edin.</p>
     <button class="admin-primary" type="submit" form="invoice-bulk" @disabled(!$canQueue||$pending->isEmpty())>Seçilen faturaları oluştur</button>
   </div>
@@ -70,7 +70,7 @@
       @if(isset($typeDecisions[$order->id]))
         <p role="status">Otomatik belge türü: {{ ['einvoice'=>'e-Fatura','archive_candidate'=>'e-Arşiv adayı','unknown'=>'Doğrulanamadı'][$typeDecisions[$order->id]->document_type] ?? 'Bilinmiyor' }} · {{ ['einvoice_test_ready'=>'Test rotası doğrulandı','einvoice_route_unverified'=>'Bu alıcının test rotası henüz doğrulanmadı','archive_identity_review'=>'Kimlikli e-Arşiv rotası inceleme bekliyor','archive_metadata_required'=>'e-Arşiv ödeme/sevk onayı gerekiyor','identity_required'=>'Kimlik bilgisi eksik veya geçersiz','taxpayer_unverified'=>'Mükellefiyet doğrulanamadı'][$typeDecisions[$order->id]->route_state] ?? 'Kontrol gerekli' }}</p>
       @endif
-      @if($dispatchReady && !isset($archiveMetadata[$order->id]) && \App\Services\Invoices\EdmStoreScope::website()===\App\Services\Invoices\EdmSandboxSmokeFixture::STAGING_URL)
+      @if($dispatchReady && !isset($archiveMetadata[$order->id]) && $merchantScope)
         <details><summary>e-Fatura test alıcı rotasını doğrula</summary>
           <form method="POST" action="{{ route('admin.invoices.einvoice-route',['order'=>$order->id]) }}" class="admin-form">@csrf
             <p>Yalnızca yetkili sentetik alıcı. Kimlik siparişten alınır; EDM birden çok posta kutusu döndürürse doğru etiketi girin. Gerçek müşteri bilgisi kullanmayın.</p>
@@ -120,7 +120,7 @@
       @if($canQueue)
         <details style="margin:12px 0"><summary>{{ isset($archiveMetadata[$order->id]) ? 'e-Arşiv bilgilerini yeniden doğrula' : 'Belge türü ve e-Arşiv ön kontrolü' }}</summary>
           <form method="POST" action="{{ route('admin.invoices.order-preflight',['order'=>$order->id]) }}" class="admin-form">@csrf
-            <label>EDM test gönderici VKN/TCKN<input name="seller_id" inputmode="numeric" pattern="[0-9]{10,11}" maxlength="11" required autocomplete="off" value="{{ \App\Services\Invoices\EdmStoreScope::website()===\App\Services\Invoices\EdmSandboxSmokeFixture::STAGING_URL ? \App\Services\Invoices\EdmSandboxSmokeFixture::IDENTIFIER : '' }}"></label>
+            <label>EDM test gönderici VKN/TCKN<input name="seller_id" inputmode="numeric" pattern="[0-9]{10,11}" maxlength="11" required autocomplete="off" value="{{ $merchantProfile['seller']['identifier'] ?? ($merchantScope ? \App\Services\Invoices\EdmSandboxSmokeFixture::IDENTIFIER : '') }}"></label>
             <label class="admin-check"><input type="checkbox" name="synthetic_confirm" value="1" required> Bu sipariş yalnızca sentetik test verisi içeriyor; mükellef sorgusunu onaylıyorum.</label>
             <label class="admin-check"><input type="checkbox" name="anonymous_test" value="1"> Kimliği olmayan sentetik bireysel alıcı için e-Arşiv teknik prova adayı</label>
             <details><summary>Doğrulanmış ödeme ve sevk bilgileri (isteğe bağlı)</summary>

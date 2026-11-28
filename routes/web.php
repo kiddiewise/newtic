@@ -279,6 +279,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', EnsureUserIsAdmin::c
         ->middleware('throttle:10,1')->name('analytics.export');
     Route::get('/analitik-merkezi/canli', [AnalyticsCenterController::class, 'live'])
         ->middleware('throttle:30,1')->name('analytics.live');
+    Route::post('/fatura-ayarlari/edm/magaza-profili',[\App\Http\Controllers\Admin\EdmSettingsController::class,'configureMerchant'])->middleware('throttle:edm-lookup')->name('edm.merchant');
     Route::post('/fatura-ayarlari/edm/sorgula', [\App\Http\Controllers\Admin\EdmSettingsController::class, 'lookup'])->middleware('throttle:edm-lookup')->name('edm.lookup');
     Route::get('/fatura-ayarlari/edm/sorgula', fn () => redirect()->route('admin.edm.edit'));
     Route::post('/faturalar/olustur',[\App\Http\Controllers\Admin\InvoiceCenterController::class,'createInvoices'])->middleware('throttle:8,1')->name('invoices.create');

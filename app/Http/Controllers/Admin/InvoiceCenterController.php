@@ -71,12 +71,14 @@ final class InvoiceCenterController extends Controller
         $archiveAutoIdentified=DB::table('edm_archive_automation_settings')->where('id',1)->where('account_revision',$revision)->value('identified_enabled');
         $archiveAutoRequests=DB::table('edm_archive_automation_requests as r')->join('orders as o','o.id','=','r.order_id')
             ->where('r.account_revision',$revision)->select('o.order_number','r.state','r.diagnostic','r.final_state','r.final_diagnostic')->latest('r.id')->limit(20)->get();
-        $canQueue=\App\Services\Invoices\InvoiceDispatch::staging()&&$revision!==null;
+        $merchantProfile=\App\Services\Invoices\EdmMerchantProfile::current($account);
+        $merchantScope=\App\Services\Invoices\EdmMerchantProfile::scope($account);
+        $canQueue=$merchantScope&&$revision!==null;
         $attemptIds=$rows->getCollection()->pluck('attempt_id')->filter()->all();
         $documents=DB::table('edm_order_documents')->whereIn('attempt_id',$attemptIds)->where('account_revision',$revision)->select('attempt_id','format','byte_count','signature_present')->get()->groupBy('attempt_id');
         $documentChecks=DB::table('edm_order_document_checks')->whereIn('attempt_id',$attemptIds)->where('account_revision',$revision)->get()->groupBy('attempt_id');
         $sendRequests=DB::table('edm_order_send_requests')->whereIn('attempt_id',$attemptIds)->where('account_revision',$revision)->select('attempt_id','state','diagnostic')->get()->keyBy('attempt_id');
-        return response()->view('admin.invoices.index',compact('documents','documentChecks','sendRequests','rows','counts','filter','pending','dispatches','auto','shippingVat','dispatchReady','canQueue','archiveMetadata','archiveCurrent','archiveLoadReady','archiveFinalReady','archiveAuto','archiveAutoFinal','archiveAutoIdentified','archiveAutoRequests','typeDecisions'))
+        return response()->view('admin.invoices.index',compact('documents','documentChecks','sendRequests','rows','counts','filter','pending','dispatches','auto','shippingVat','dispatchReady','canQueue','archiveMetadata','archiveCurrent','archiveLoadReady','archiveFinalReady','archiveAuto','archiveAutoFinal','archiveAutoIdentified','archiveAutoRequests','typeDecisions','merchantProfile','merchantScope'))
             ->header('Cache-Control','private, no-store, max-age=0');
     }
 

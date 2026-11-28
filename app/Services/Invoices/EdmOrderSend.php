@@ -62,6 +62,7 @@ final class EdmOrderSend
         $route=$archive?null:EdmEinvoiceOrderRoute::reserved($attempt,$a);
         if ($route!==null) EdmEinvoiceOrderRoute::assertFresh($order,$a,$route,$client);
         if ($archive) {
+            if ($merchant=EdmMerchantProfile::current($a)) EdmMerchantProfile::assertCompany($client->company($a->username,$a->password,$merchant['seller']['identifier']),$merchant,'archive');
             $buyer=EdmArchiveOrderLoad::buyer($attempt,$a);
             if ($buyer!=='11111111111'&&EdmOrderArchivePreflight::documentType($client->taxpayer($a->username,$a->password,$buyer))!=='archive_candidate')
                 throw new DomainException('ARCHIVE_SEND_BUYER_CHANGED');
