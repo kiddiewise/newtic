@@ -173,7 +173,13 @@ final class EdmLiveInvoiceService
                     'byte_count'=>strlen($bytes),'ciphertext'=>Crypt::encryptString(base64_encode($bytes)),
                     'signature_present'=>$format==='xml'&&($result['data']['signature_present']??false),'created_at'=>now()]);
             }
-            DB::table('edm_live_invoices')->where('id',$row->id)->update(['portal_state'=>$portal,'checked_at'=>now(),
+            $final=[];
+            if ($portal==='send_succeeded'&&$locked->send_state==='accepted_for_processing'&&$xmlOk&&$pdfOk&&($xml['data']['signature_present']??false)) {
+                $final=['final_xml_sha256'=>hash('sha256',$xml['data']['bytes']),'final_pdf_sha256'=>hash('sha256',$pdf['data']['bytes'])];
+                if ($locked->final_xml_sha256!==null&&!hash_equals($locked->final_xml_sha256,$final['final_xml_sha256'])) throw new DomainException('LIVE_FINAL_XML_CHANGED');
+                if ($locked->final_pdf_sha256!==null) $final['final_pdf_sha256']=$locked->final_pdf_sha256;
+            }
+            DB::table('edm_live_invoices')->where('id',$row->id)->update($final+['portal_state'=>$portal,'checked_at'=>now(),
                 'diagnostic'=>self::diagnostic($status)??self::diagnostic($xml)??self::diagnostic($pdf),'updated_at'=>now()]);
         },3);
         return ['portal'=>$portal,'xml'=>$xmlOk,'pdf'=>$pdfOk,'signed'=>$xmlOk&&($xml['data']['signature_present']??false)];
@@ -194,7 +200,7 @@ final class EdmLiveInvoiceService
         if (!hash_equals($row->order_digest,self::digest($o,$draft))) throw new DomainException('LIVE_ORDER_CHANGED');
         $client=EdmTestClient::live($a->endpoint);
         $route=self::classify($o,$a,$client,$payload['fields']['RECEIVER']['alias']);
-        if ($route['profile']!==$row->profile||$route['alias']!==$payload['fields']['RECEIVER']['alias']||$route['buyer']['identifier']!==$payload['fields']['RECEIVER']['vkn']) throw new DomainException('LIVE_ROUTE_CHANGED');
+        if ($a->profile[$route['kind'].'_series']!==$row->series||$route['profile']!==$row->profile||$route['alias']!==$payload['fields']['RECEIVER']['alias']||$route['buyer']['identifier']!==$payload['fields']['RECEIVER']['vkn']) throw new DomainException('LIVE_ROUTE_CHANGED');
         EdmMerchantProfile::assertCompany($client->company($a->username,$a->password,$a->profile['seller']['identifier']),$a->profile,$route['kind']);
         $e=$this->refresh($id);
         if ($e['portal']!=='draft'||!$e['xml']||!$e['pdf']||$e['signed']) throw new DomainException('LIVE_DRAFT_NOT_VERIFIED');
@@ -215,12 +221,12 @@ final class EdmLiveInvoiceService
     public function download(int $id,string $format): array {
         [$a,$row]=self::context($id,false);
         if (!in_array($format,['pdf','xml'],true)||$row->portal_state!=='send_succeeded'||$row->send_state!=='accepted_for_processing') throw new DomainException('LIVE_FINAL_UNVERIFIED');
-        $signed=DB::table('edm_live_invoice_documents')->where('invoice_id',$id)->where('format','xml')->where('signature_present',true)->exists();
+        $signed=$row->final_xml_sha256&&$row->final_pdf_sha256&&DB::table('edm_live_invoice_documents')->where('invoice_id',$id)->where('format','xml')->where('sha256',$row->final_xml_sha256)->where('signature_present',true)->exists();
         if (!$signed) throw new DomainException('LIVE_FINAL_UNSIGNED');
-        $file=DB::table('edm_live_invoice_documents')->where('invoice_id',$id)->where('format',$format)->when($format==='xml',fn($q)=>$q->where('signature_present',true))->latest('id')->first();
+        $file=DB::table('edm_live_invoice_documents')->where('invoice_id',$id)->where('format',$format)->where('sha256',$row->{'final_'.$format.'_sha256'})->first();
         if (!$file) throw new DomainException('LIVE_DOCUMENT_MISSING');
         $bytes=base64_decode(Crypt::decryptString($file->ciphertext),true);
-        if (!is_string($bytes)||strlen($bytes)!==$file->byte_count||!hash_equals($file->sha256,hash('sha256',$bytes))) throw new DomainException('LIVE_DOCUMENT_DIGEST');
+        if (!is_string($bytes)||strlen($bytes)!==(int)$file->byte_count||!hash_equals($file->sha256,hash('sha256',$bytes))) throw new DomainException('LIVE_DOCUMENT_DIGEST');
         return ['number'=>$row->invoice_number,'bytes'=>$bytes];
     }
 }

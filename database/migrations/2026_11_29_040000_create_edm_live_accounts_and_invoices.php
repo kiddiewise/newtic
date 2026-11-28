@@ -40,6 +40,8 @@ return new class extends Migration {
             $t->char('order_digest',64);
             $t->foreignId('requested_by')->constrained('users')->restrictOnDelete();
             $t->foreignId('sent_by')->nullable()->constrained('users')->restrictOnDelete();
+            $t->char('final_xml_sha256',64)->nullable();
+            $t->char('final_pdf_sha256',64)->nullable();
             $t->timestamp('checked_at')->nullable();
             $t->timestamps();
         });

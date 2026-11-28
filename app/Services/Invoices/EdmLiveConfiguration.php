@@ -14,7 +14,7 @@ final class EdmLiveConfiguration
     }
     public static function account(bool $requireActive=true): EdmLiveAccount {
         $a=EdmLiveAccount::query()->find(1);
-        if (!$a||($requireActive&&!$a->active)||$a->website!==EdmStoreScope::website()||$a->profile['year']!==(int)now('Europe/Istanbul')->format('Y')
+        if (!$a||($requireActive&&!$a->active)||$a->website!==EdmStoreScope::website()||($requireActive&&$a->profile['year']!==(int)now('Europe/Istanbul')->format('Y'))
             ||($requireActive&&config('newtic.checkout_test_mode',true))) throw new DomainException('LIVE_CONFIGURATION_REQUIRED');
         EdmLiveEndpoint::validate($a->endpoint);
         return $a;
@@ -57,9 +57,10 @@ final class EdmLiveConfiguration
         }
         DB::transaction(function()use($actor,$input,$site,$endpoint,$p,$template){
             $a=EdmLiveAccount::query()->whereKey(1)->lockForUpdate()->first();
-            if ($a&&DB::table('edm_live_invoices')->exists()) throw new DomainException('LIVE_ACCOUNT_HAS_INVOICE_HISTORY');
+            $history=$a&&DB::table('edm_live_invoices')->exists();
+            if ($history&&($a->active||$a->endpoint!==$endpoint||$a->website!==$site||$a->profile['seller']['identifier']!==$p['seller']['identifier']||$a->profile['gb']!==$p['gb'])) throw new DomainException('LIVE_ACCOUNT_HAS_INVOICE_HISTORY');
             $a??=new EdmLiveAccount;
-            $a->forceFill(['id'=>1,'revision'=>(string)Str::uuid(),'endpoint'=>$endpoint,'website'=>$site,
+            $a->forceFill(['id'=>1,'revision'=>$history?$a->revision:(string)Str::uuid(),'endpoint'=>$endpoint,'website'=>$site,
                 'username'=>$input['username'],'password'=>$input['password'],'profile'=>$p,'template'=>$p['template_sha256']?$template:null,
                 'active'=>false,'verified_at'=>now(),'confirmed_by'=>$actor])->save();
         },3);
@@ -71,6 +72,7 @@ final class EdmLiveConfiguration
             if (!$a) {if ($live) throw new DomainException('LIVE_CONFIGURATION_REQUIRED');return;}
             if ($live) {
                 self::account(false);
+                if ($a->profile['year']!==(int)now('Europe/Istanbul')->format('Y')) throw new DomainException('LIVE_SERIES_YEAR');
                 if (config('newtic.checkout_test_mode',true)) throw new DomainException('DISABLE_CHECKOUT_TEST_MODE_FIRST');
             }
             $a->forceFill(['active'=>$live])->save();

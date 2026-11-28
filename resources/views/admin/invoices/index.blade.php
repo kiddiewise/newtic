@@ -1,6 +1,7 @@
 @extends('admin.layout')
 @section('title','Fatura Yönetim Merkezi | NEWTIC')
 @section('content')
+<section class="admin-panel"><h2>Canlı EDM fatura işlemleri</h2><p>Gerçek siparişlere ait fatura taslağı, nihai gönderim ve belge takibi ayrı canlı yönetim alanındadır.</p><a class="admin-primary" href="{{ route('admin.edm.live') }}">Canlı fatura yönetimine git</a></section>
 <div class="admin-page-heading">
   <div><p class="admin-eyebrow">SİPARİŞ YÖNETİMİ</p><h1>Fatura Yönetim Merkezi</h1><p>Fatura bekleyen siparişler ve EDM işlem kayıtları</p></div>
   <a class="admin-secondary" href="{{ route('admin.edm.edit') }}">EDM bağlantı ayarları</a>
