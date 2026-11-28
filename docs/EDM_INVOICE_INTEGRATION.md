@@ -230,3 +230,8 @@ Staging v1.0.67 confirmed SEND - SUCCEED for the fixed archive, but no XML signa
 ## v1.0.69 — optional archive draft automation
 
 A separate opt-in staging configuration binds the verified test seller address to the current EDM account revision. Every five minutes at most two completed anonymous synthetic orders are selected, only if completion and confirmed archive metadata occurred after enabling. A durable unique claim is recorded before read-only preflight and the existing one-shot transport reservation. Account/configuration revision, current order metadata, payment and completion status are checked again under locks. Disabling or changing configuration blocks unconsumed automatic transport. No historical backfill, guessed shipment dates, automatic final send, production credentials or duplicate NEWTIC email. A failed or interrupted claim is never automatically requeued. Manual review is required; a manual load remains subject to the original one-shot preparation rules.
+
+
+## v1.0.70 — opt-in automatic final archive test send
+
+Separate final-send checkbox and confirmation, default off. The same account/configuration must have created the draft after enabling; historical or manually created drafts are excluded. A durable final claim precedes all checks. The existing one-shot send service rechecks completion, amounts, metadata and current authorization before reservation and immediately before SendInvoice. No retry after uncertain outcome. Scheduler processes at most one every ten minutes by default. Disabling configuration invalidates unconsumed transport. EDM alone handles delivery; non-deliverable synthetic email only. No live mode or cryptographic signature claim.

@@ -914,18 +914,24 @@ final class EdmTestClient
             ||(!$archive&&$attempt->profile!==EdmSandboxSmokeFixture::PROFILE)||$current->revision!==$account->revision||$row->observed_invoice_number!==$attempt->observed_invoice_number||
             !\Illuminate\Support\Facades\DB::table('edm_order_send_requests')->where('attempt_id',$attempt->id)
                 ->where('account_revision',$account->revision)->where('invoice_id',$attempt->observed_invoice_number)->where('state','outcome_unknown')->exists()) throw new \DomainException('SEND_NOT_RESERVED');
+        $autoRevision=\Illuminate\Support\Facades\DB::table('edm_order_send_requests')->where('attempt_id',$attempt->id)->value('automation_revision');
+        if ($autoRevision!==null) EdmArchiveFinalAutomation::assertClaim($order,$current,$attempt->id,$autoRevision);
         $f=EdmSandboxSmokeFixture::class;
         // Consumes the one-time transport reservation before login. Never repeat
         // even if the process dies or the provider response is unavailable.
         $claimed=\Illuminate\Support\Facades\DB::table('edm_order_send_requests')->where('attempt_id',$attempt->id)
             ->where('state','outcome_unknown')->update(['state'=>'transport_started','updated_at'=>now()]);
         if ($claimed!==1) throw new \DomainException('SEND_ALREADY_STARTED');
-        return $this->read($account->username,$account->password,function($session)use($attempt,$account,$f,$archive){
+        return $this->read($account->username,$account->password,function($session)use($attempt,$account,$f,$archive,$autoRevision){
             if ($archive) {
                 [$current,$row,$draft,$order]=EdmOrderDocuments::context($attempt->id);
                 if (!EdmOrderSend::archiveReady($current)||!EdmArchiveOrderMetadata::verified($order,$current)
                     ||$current->revision!==$account->revision||!InvoiceDispatch::eligible()->whereKey($order->id)->exists())
                     throw new EdmLookupFailure('ARCHIVE_SEND_CONTEXT_CHANGED');
+                if ($autoRevision!==null) {
+                    try {EdmArchiveFinalAutomation::assertClaim($order,$current,$attempt->id,$autoRevision);}
+                    catch(\DomainException){throw new EdmLookupFailure('ARCHIVE_AUTO_FINAL_CONTEXT');}
+                }
                 $xml=EdmOrderDocuments::download($attempt->id,'xml');
                 EdmOrderDocuments::assertAmounts($xml['bytes'],$draft);
                 EdmOrderSend::assertArchiveRecipient($xml['bytes']);

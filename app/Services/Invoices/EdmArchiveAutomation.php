@@ -12,9 +12,9 @@ use Illuminate\Support\Str;
 /** Opt-in sandbox draft automation, never a final-send worker. */
 final class EdmArchiveAutomation
 {
-    public function configure(int $actor,bool $enabled,array $seller): void
+    public function configure(int $actor,bool $enabled,array $seller,bool $finalEnabled=false): void
     {
-        DB::transaction(function()use($actor,$enabled,$seller){
+        DB::transaction(function()use($actor,$enabled,$seller,$finalEnabled){
             $a=EdmSetting::query()->whereKey(1)->lockForUpdate()->first();
             if (!EdmStoreScope::sandboxOrders()||EdmStoreScope::website()!==EdmSandboxSmokeFixture::STAGING_URL
                 ||!$a?->configured()||!$a->revision||$a->probe_status!=='ok'
@@ -22,9 +22,10 @@ final class EdmArchiveAutomation
             $current=DB::table('edm_archive_automation_settings')->where('id',1)->lockForUpdate()->first();
             if (!$enabled) {
                 if ($current) DB::table('edm_archive_automation_settings')->where('id',1)->update([
-                    'enabled'=>false,'configuration_revision'=>(string)Str::uuid(),'enabled_at'=>null,'updated_at'=>now()]);
+                    'enabled'=>false,'final_enabled'=>false,'configuration_revision'=>(string)Str::uuid(),'enabled_at'=>null,'updated_at'=>now()]);
                 return;
             }
+            if ($finalEnabled&&!EdmOrderSend::archiveReady($a)) throw new DomainException('ARCHIVE_AUTO_FINAL_NOT_READY');
             $safe=[];
             foreach (['address'=>1000,'district'=>255,'city'=>255,'tax_office'=>255] as $field=>$max) {
                 $value=trim((string)($seller[$field]??''));
@@ -33,7 +34,7 @@ final class EdmArchiveAutomation
             }
             DB::table('edm_archive_automation_settings')->updateOrInsert(['id'=>1],[
                 'account_revision'=>$a->revision,'configuration_revision'=>(string)Str::uuid(),
-                'enabled'=>true,'enabled_at'=>now(),'configured_by'=>$actor,
+                'enabled'=>true,'final_enabled'=>$finalEnabled,'enabled_at'=>now(),'configured_by'=>$actor,
                 'seller_ciphertext'=>Crypt::encryptString(json_encode($safe,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)),
                 'created_at'=>$current?->created_at??now(),'updated_at'=>now(),
             ]);

@@ -221,6 +221,11 @@ Artisan::command('edm:archive-auto-drafts',function(){
     return 0;
 })->purpose('Create only authorized completed synthetic archive test drafts once');
 Schedule::command('edm:archive-auto-drafts')->everyFiveMinutes()->withoutOverlapping(15);
+Artisan::command('edm:archive-auto-final',function(){
+    $this->line(json_encode(app(\App\Services\Invoices\EdmArchiveFinalAutomation::class)->process(app(\App\Services\Invoices\EdmTestClient::class)),JSON_THROW_ON_ERROR));
+    return 0;
+})->purpose('Finalize explicitly opted-in synthetic archive test drafts once');
+Schedule::command('edm:archive-auto-final')->everyTenMinutes()->withoutOverlapping(20);
 Artisan::command('edm:monitor-status',function(){
     $this->line(json_encode(app(\App\Services\Invoices\EdmStatusMonitor::class)->run(app(\App\Services\Invoices\EdmTestClient::class)),JSON_THROW_ON_ERROR));
     return 0;
