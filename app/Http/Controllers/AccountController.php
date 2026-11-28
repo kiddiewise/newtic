@@ -126,6 +126,18 @@ class AccountController extends Controller
         return view('store.account', compact('user','addresses','orders','marketingContact'));
     }
 
+    public function downloadTestInvoice(Request $request,\App\Models\Order $order,string $format): \Illuminate\Http\Response
+    {
+        abort_unless((int)$order->user_id===(int)$request->user()->id,404);
+        $file=\App\Services\Invoices\EdmCustomerTestDocuments::download($order->id,$request->user()->id,$format);
+        return response($file['bytes'],200,[
+            'Content-Type'=>$format==='pdf'?'application/pdf':'application/xml',
+            'Content-Disposition'=>'attachment; filename="NEWTIC-TEST-TASLAK-'.$file['number'].'.'.$format.'"',
+            'Cache-Control'=>'private, no-store, max-age=0','X-Content-Type-Options'=>'nosniff',
+            'Content-Security-Policy'=>"sandbox; default-src 'none'",
+        ]);
+    }
+
     public function logout(Request $request): RedirectResponse
     {
         if ($request->user()?->is_admin) \App\Services\AdminWebPush::revokeSession($request);
