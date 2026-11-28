@@ -13,6 +13,7 @@ final class EdmOrderSend
     {
         if (DB::transactionLevel()!==0) throw new DomainException('SEND_TRANSACTION');
         [$a,$attempt,$draft,$order]=EdmOrderDocuments::context($id);
+        if ($attempt->profile==='EARSIVFATURA') throw new DomainException('ARCHIVE_FINAL_SEND_NOT_VERIFIED');
         if (!InvoiceDispatch::eligible()->whereKey($order->id)->exists()) throw new DomainException('SEND_ORDER_INELIGIBLE');
         self::assertCurrentAmounts($order,$draft);
         if (DB::table('edm_order_send_requests')->where('attempt_id',$id)->exists()) throw new DomainException('SEND_ALREADY_RESERVED');
