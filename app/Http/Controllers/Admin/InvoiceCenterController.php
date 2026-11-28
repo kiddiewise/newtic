@@ -68,6 +68,7 @@ final class InvoiceCenterController extends Controller
         $archiveFinalReady=\App\Services\Invoices\EdmOrderSend::archiveReady($account);
         $archiveAuto=DB::table('edm_archive_automation_settings')->where('id',1)->where('account_revision',$revision)->value('enabled');
         $archiveAutoFinal=DB::table('edm_archive_automation_settings')->where('id',1)->where('account_revision',$revision)->value('final_enabled');
+        $archiveAutoIdentified=DB::table('edm_archive_automation_settings')->where('id',1)->where('account_revision',$revision)->value('identified_enabled');
         $archiveAutoRequests=DB::table('edm_archive_automation_requests as r')->join('orders as o','o.id','=','r.order_id')
             ->where('r.account_revision',$revision)->select('o.order_number','r.state','r.diagnostic','r.final_state','r.final_diagnostic')->latest('r.id')->limit(20)->get();
         $canQueue=\App\Services\Invoices\InvoiceDispatch::staging()&&$revision!==null;
@@ -75,7 +76,7 @@ final class InvoiceCenterController extends Controller
         $documents=DB::table('edm_order_documents')->whereIn('attempt_id',$attemptIds)->where('account_revision',$revision)->select('attempt_id','format','byte_count','signature_present')->get()->groupBy('attempt_id');
         $documentChecks=DB::table('edm_order_document_checks')->whereIn('attempt_id',$attemptIds)->where('account_revision',$revision)->get()->groupBy('attempt_id');
         $sendRequests=DB::table('edm_order_send_requests')->whereIn('attempt_id',$attemptIds)->where('account_revision',$revision)->select('attempt_id','state','diagnostic')->get()->keyBy('attempt_id');
-        return response()->view('admin.invoices.index',compact('documents','documentChecks','sendRequests','rows','counts','filter','pending','dispatches','auto','shippingVat','dispatchReady','canQueue','archiveMetadata','archiveCurrent','archiveLoadReady','archiveFinalReady','archiveAuto','archiveAutoFinal','archiveAutoRequests','typeDecisions'))
+        return response()->view('admin.invoices.index',compact('documents','documentChecks','sendRequests','rows','counts','filter','pending','dispatches','auto','shippingVat','dispatchReady','canQueue','archiveMetadata','archiveCurrent','archiveLoadReady','archiveFinalReady','archiveAuto','archiveAutoFinal','archiveAutoIdentified','archiveAutoRequests','typeDecisions'))
             ->header('Cache-Control','private, no-store, max-age=0');
     }
 
@@ -112,8 +113,8 @@ final class InvoiceCenterController extends Controller
         $enabled=$request->boolean('enabled');
         $d=$request->validate(['enabled'=>['required','boolean'],'address'=>[$enabled?'required':'nullable','string','max:1000'],
             'district'=>[$enabled?'required':'nullable','string','max:255'],'city'=>[$enabled?'required':'nullable','string','max:255'],
-            'tax_office'=>[$enabled?'required':'nullable','string','max:255'],'confirm_test'=>[$enabled?'accepted':'nullable'],'final_enabled'=>['sometimes','boolean'],'confirm_final'=>[$enabled&&$request->boolean('final_enabled')?'accepted':'nullable']]);
-        try {$automation->configure($request->user()->id,$enabled,$d,$enabled&&$request->boolean('final_enabled'));}
+            'tax_office'=>[$enabled?'required':'nullable','string','max:255'],'confirm_test'=>[$enabled?'accepted':'nullable'],'identified_enabled'=>['sometimes','boolean'],'confirm_identified'=>[$enabled&&$request->boolean('identified_enabled')?'accepted':'nullable'],'final_enabled'=>['sometimes','boolean'],'confirm_final'=>[$enabled&&$request->boolean('final_enabled')?'accepted':'nullable']]);
+        try {$automation->configure($request->user()->id,$enabled,$d,$enabled&&$request->boolean('final_enabled'),$enabled&&$request->boolean('identified_enabled'));}
         catch(Throwable){return redirect()->route('admin.invoices.index')->withErrors(['invoice'=>'Otomatik e-Arşiv test ayarı doğrulanamadı.']);}
         return redirect()->route('admin.invoices.index')->with('success',$enabled?'Otomatik e-Arşiv test taslakları etkinleştirildi.':'Otomatik e-Arşiv test taslakları kapatıldı.');
     }
