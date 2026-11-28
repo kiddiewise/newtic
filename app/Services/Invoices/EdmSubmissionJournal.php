@@ -99,6 +99,9 @@ final class EdmSubmissionJournal
 
         try {
             $result=$client->invoiceStatus($account->username,$account->password,$attempt->uuid,$attempt->profile);
+            if ($attempt->profile==='EARSIVFATURA'&&($result['diagnostic']??null)==='Lookup: STATUS_ARCHIVE_MISMATCH') {
+                try {$result=$client->corroborateArchiveOrderStatus($attempt->id);}catch(Throwable){}
+            }
         } catch (Throwable) {
             $result=['status'=>'failed','data'=>null];
         }
@@ -113,7 +116,8 @@ final class EdmSubmissionJournal
             $data=$result['data']??null;
             $found=($result['status']??null)==='ok' && is_array($data)
                 && ($data['uuid']??null)===strtolower($row->uuid);
-            $values=['last_lookup_state'=>$found?'matched':'unconfirmed','last_lookup_at'=>now()];
+            $conflict=$found&&$row->profile==='EARSIVFATURA'&&($data['archive_flag_conflict']??false)===true;
+            $values=['last_lookup_state'=>$found?($conflict?'matched_via_xml':'matched'):'unconfirmed','last_lookup_at'=>now()];
             if ($found) {
                 $number=$data['invoice_number']??null;
                 if ($row->observed_invoice_number!==null && $number!==null && $number!==$row->observed_invoice_number) {
