@@ -42,6 +42,20 @@
         <p role="status">e-Arşiv hazırlığı kaydedildi · Seri {{ $archiveMetadata[$order->id]->series }}. e-Fatura yüklemesi kapalı; e-Arşiv aktarımı henüz açılmadı.</p>
         @if($archiveCurrent[$order->id] ?? false)
           <p>Yerel sipariş bilgileri son doğrulanmış kayıtla eşleşiyor.</p>
+          <details><summary>e-Arşiv teknik XML indir</summary>
+            <form method="POST" action="{{ route('admin.invoices.archive-candidate',['order'=>$order->id]) }}" class="admin-form">@csrf
+              <p>Gönderici kimliği kayıtlı ön kontrolden alınır. Aşağıdaki bilgileri yalnızca test firmasının doğrulanmış bilgileriyle doldurun. İndirilen imzasız XML resmî fatura değildir ve EDM'ye gönderilmez.</p>
+              <label>Firma unvanı (VKN için)<input name="name" maxlength="255" autocomplete="off"></label>
+              <label>Ad (TCKN için)<input name="first_name" maxlength="255" autocomplete="off"></label>
+              <label>Soyad (TCKN için)<input name="last_name" maxlength="255" autocomplete="off"></label>
+              <label>Gönderici adresi<input name="address" maxlength="1000" required autocomplete="off"></label>
+              <label>İlçe<input name="district" maxlength="255" required autocomplete="off"></label>
+              <label>İl<input name="city" maxlength="255" required autocomplete="off"></label>
+              <label>Vergi dairesi<input name="tax_office" maxlength="255" autocomplete="off"></label>
+              <label class="admin-check"><input type="checkbox" name="confirm_local" value="1" required> Yalnızca yerel teknik test XML'i hazırlamayı onaylıyorum.</label>
+              <button class="admin-secondary" type="submit">Teknik XML indir</button>
+            </form>
+          </details>
         @else
           <p role="alert">Hazırlık artık güncel değil veya doğrulanamadı. Yeniden kontrol gerekli.</p>
         @endif

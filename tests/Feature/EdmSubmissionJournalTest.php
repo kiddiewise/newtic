@@ -158,6 +158,23 @@ final class EdmSubmissionJournalTest extends TestCase
         $this->get(route('admin.edm.edit'))->assertOk()->assertDontSee('NEWTIC e-Arşiv test takibi')->assertDontSee($f::UUID);
     }
 
+    public function test_archive_trial_summary_is_redacted_and_read_only(): void
+    {
+        $f=\App\Services\Invoices\EdmArchiveSmokeFixture::class;
+        config(['app.url'=>\App\Services\Invoices\EdmSandboxSmokeFixture::STAGING_URL,'newtic.checkout_test_mode'=>true]);
+        $account=$this->account();
+        Http::preventStrayRequests();Http::fake();
+        $this->artisan('edm:archive-trial-summary')->expectsOutput('{"draft":"no_trial","status":"unconfirmed","xml":"unconfirmed","pdf":"unconfirmed","code":null}')->assertExitCode(0);
+        DB::table('edm_sandbox_trials')->insert(['uuid'=>$f::UUID,'account_revision'=>$account->revision,'issue_date'=>'2026-11-28',
+            'xml_sha256'=>str_repeat('a',64),'request_sha256'=>str_repeat('b',64),'series_warnings'=>0,'recipient_warnings'=>0,
+            'load_status'=>'unconfirmed','diagnostic'=>'Lookup: EDM_11062','created_at'=>now(),'updated_at'=>now()]);
+        $this->artisan('edm:archive-trial-summary')->expectsOutput('{"draft":"unconfirmed","status":"unconfirmed","xml":"unconfirmed","pdf":"unconfirmed","code":"EDM_11062"}')->assertExitCode(0);
+        $this->assertDatabaseCount('edm_sandbox_trials',1);
+        Http::assertNothingSent();
+        config(['app.url'=>'https://other.example.test']);
+        $this->artisan('edm:archive-trial-summary')->assertExitCode(1);
+    }
+
     public function test_archive_readback_matches_identity_money_and_admin_only_artifacts(): void
     {
         $f=\App\Services\Invoices\EdmArchiveSmokeFixture::class;
@@ -843,6 +860,29 @@ final class EdmSubmissionJournalTest extends TestCase
         $this->assertDatabaseCount('invoice_preparations',0);
         $this->assertDatabaseCount('invoice_dispatch_requests',0);
         $this->assertDatabaseCount('edm_archive_order_metadata_history',1);
+        $candidateUrl=route('admin.invoices.archive-candidate',['order'=>$order->id]);
+        $seller=['name'=>'Synthetic Seller','address'=>'Test seller address','district'=>'Esenler',
+            'city'=>'İstanbul','tax_office'=>'Esenler','confirm_local'=>1];
+        $this->actingAs(\App\Models\User::factory()->create())->post($candidateUrl,$seller)->assertForbidden();
+        $response=$this->actingAs($admin)->post($candidateUrl,$seller)->assertOk()
+            ->assertHeader('Content-Type','application/xml; charset=UTF-8');
+        $xml=$response->getContent();
+        $this->assertStringContainsString('NOT_FOR_SUBMISSION',$xml);
+        $this->assertStringContainsString('EARSIVFATURA',$xml);
+        $this->assertStringContainsString($order->order_number,$xml);
+        $this->assertStringContainsString('Corrected Carrier',$xml);
+        $this->assertStringContainsString('private@example.test',$xml);
+        $this->assertStringContainsString('120.00',$xml);
+        $this->assertStringContainsString('3230512384',$xml);
+        $this->assertStringContainsString('11111111111',$xml);
+        $this->assertDatabaseCount('invoice_preparations',0);
+        $this->assertDatabaseCount('edm_submission_attempts',0);
+        $this->assertDatabaseCount('invoice_dispatch_requests',0);
+        $order->forceFill(['street_address'=>'Changed once more'])->save();
+        $this->post($candidateUrl,$seller)->assertRedirect()->assertSessionHasErrors('invoice');
+        config(['newtic.checkout_test_mode'=>false]);
+        $this->post($candidateUrl,$seller)->assertNotFound();
+        Http::assertSentCount(6);
         Http::assertNotSent(fn($r)=>$r->hasHeader('SOAPAction','LoadInvoiceRequest')||$r->hasHeader('SOAPAction','SendInvoiceRequest'));
     }
 

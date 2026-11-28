@@ -316,3 +316,24 @@ Artisan::command('edm:archive-smoke-documents',function(){
     try {$r=app(\App\Services\Invoices\EdmTestClient::class)->refreshArchiveSmokeDocuments();$this->line(json_encode($r,JSON_THROW_ON_ERROR));return 0;}
     catch(\Throwable){$this->error('ARCHIVE_DOCUMENTS_UNCONFIRMED');return 1;}
 })->purpose('Read-only archive sandbox status and artifacts, never send');
+
+/** Read local evidence only; CI output must contain no account, buyer or invoice contents. */
+Artisan::command('edm:archive-trial-summary',function(){
+    $f=\App\Services\Invoices\EdmArchiveSmokeFixture::class;
+    if (!\App\Services\Invoices\EdmStoreScope::sandboxOrders()||
+        \App\Services\Invoices\EdmStoreScope::website()!==\App\Services\Invoices\EdmSandboxSmokeFixture::STAGING_URL) return 1;
+    $a=\App\Models\EdmSetting::query()->find(1);
+    if (!$a?->configured()||!$a->revision||$a->probe_status!=='ok') return 1;
+    $row=\Illuminate\Support\Facades\DB::table('edm_sandbox_trials')->where('uuid',$f::UUID)
+        ->where('account_revision',$a->revision)->first();
+    $state=$row?->load_status??'no_trial';
+    if (!in_array($state,['no_trial','reserved_unknown','unconfirmed','draft_acknowledged'],true)) $state='unconfirmed';
+    $matched=static fn($value)=>$value==='matched'?'matched':'unconfirmed';
+    $diagnostic=$row?->diagnostic;
+    $code=is_string($diagnostic)&&preg_match('/^Lookup: (EDM_[0-9]{1,6})$/D',$diagnostic,$m)?$m[1]:null;
+    $this->line(json_encode([
+        'draft'=>$state,'status'=>$matched($row?->status_query),'xml'=>$matched($row?->xml_query),
+        'pdf'=>$matched($row?->pdf_query),'code'=>$code,
+    ],JSON_THROW_ON_ERROR));
+    return 0;
+})->purpose('Report redacted local archive trial evidence; no SOAP requests or mutation');
