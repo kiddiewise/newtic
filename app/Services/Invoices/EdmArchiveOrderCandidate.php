@@ -46,7 +46,7 @@ final class EdmArchiveOrderCandidate
                 ||$evidence['series']!==$row->series
                 ||!\App\Models\User::query()->whereKey($evidence['actor'])->where('is_admin',true)->exists()
                 ||$metadata['seller_id']!==EdmSandboxSmokeFixture::IDENTIFIER
-                ||($metadata['synthetic_anonymous']!==true&&($evidence['automation_revision']??null)!==null)))
+                ))
                 throw new DomainException('ARCHIVE_ORDER_EVIDENCE_CHANGED');
             if ($provider&&($evidence['automation_revision']??null)!==null)
                 EdmArchiveAutomation::assertClaim($order,$account,$evidence['automation_revision'],$evidence['metadata_digest']);
