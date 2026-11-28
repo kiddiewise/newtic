@@ -68,8 +68,11 @@ final class EdmSubmissionJournalTest extends TestCase
         $seller=\App\Services\Invoices\EdmSandboxSmokeFixture::class;
         config(['app.url'=>$seller::STAGING_URL,'newtic.checkout_test_mode'=>true]);
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-28 12:00:00','Europe/Istanbul'));
-        $this->account();
+        $account=$this->account();
         $c=$f::prepare('2026-11-28','EA1',$seller::STAGING_URL);
+        DB::table('edm_sandbox_trials')->insert(['uuid'=>$f::LEGACY_UUID,'account_revision'=>$account->revision,'issue_date'=>'2026-11-28',
+            'xml_sha256'=>str_repeat('a',64),'request_sha256'=>str_repeat('b',64),'series_warnings'=>0,'recipient_warnings'=>0,
+            'load_status'=>'unconfirmed','diagnostic'=>'Lookup: EDM_11062','created_at'=>now(),'updated_at'=>now()]);
         $this->assertStringContainsString('EARSIVFATURA',$c['xml']);
         $this->assertStringContainsString($f::EMAIL,$c['xml']);
         $this->assertStringNotContainsString('NOT_FOR_SUBMISSION',$c['xml']);
@@ -80,11 +83,22 @@ final class EdmSubmissionJournalTest extends TestCase
                 $this->assertDatabaseHas('edm_sandbox_trials',['uuid'=>$f::UUID,'load_status'=>'reserved_unknown']);
                 $this->assertSame(0,DB::transactionLevel());
                 foreach (['<INTERNETSALES>true</INTERNETSALES>','<EARCHIVE>true</EARCHIVE>',
-                    '<INTERNETSALESDETAILS><webAdresi>'.$seller::STAGING_URL.'</webAdresi>',
-                    '<gonderiTasiyan><tuzelKisi><VKN>'.$seller::IDENTIFIER.'</VKN>',
+                    '<INTERNETSALESDETAILS><edm:webAdresi>'.$seller::STAGING_URL.'</edm:webAdresi>',
+                    '<edm:gonderiTasiyan><edm:tuzelKisi><edm:vkn>'.$seller::IDENTIFIER.'</edm:vkn>',
+                    '<edm:odemeTarihi>2026-11-28</edm:odemeTarihi>',
+                    '<edm:gonderimTarihi>2026-11-28</edm:gonderimTarihi>',
                     '<INVOICESERIAL_REQUESTED>EA1</INVOICESERIAL_REQUESTED>','<GENERATEINVOICEIDONLOAD>true</GENERATEINVOICEIDONLOAD>'] as $fragment)
                     $this->assertStringContainsString($fragment,$request->body());
-                $this->assertStringNotContainsString('<odemeTarihiSpecified>',$request->body());
+                $this->assertStringNotContainsString('odemeTarihiSpecified',$request->body());
+                $doc=new \DOMDocument();$this->assertTrue($doc->loadXML($request->body(),LIBXML_NONET));
+                $xp=new \DOMXPath($doc);$xp->registerNamespace('edm','http://tempuri.org/');
+                $path='//edm:LoadInvoiceRequest/INVOICE/HEADER/INTERNETSALESDETAILS';
+                $this->assertSame($seller::STAGING_URL,$xp->evaluate('string('.$path.'/edm:webAdresi)'));
+                $this->assertSame(0,$xp->query($path.'/webAdresi')->length);
+                $this->assertSame($seller::IDENTIFIER,$xp->evaluate('string('.$path.'/edm:gonderiBilgileri/edm:gonderiTasiyan/edm:tuzelKisi/edm:vkn)'));
+            }
+            if ($method==='GetInvoiceStatusRequest' && str_contains($request->body(),$f::LEGACY_UUID)) {
+                return Http::response('<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><s:Fault><faultstring>not found</faultstring><detail><RequestFault><ERROR_CODE>11017</ERROR_CODE></RequestFault></detail></s:Fault></s:Body></s:Envelope>',500);
             }
             $body=match($method){
                 'LoginRequest'=>'<SESSION_ID>fixture-session</SESSION_ID>',
@@ -103,6 +117,7 @@ final class EdmSubmissionJournalTest extends TestCase
         $this->assertFalse($r['fiscal_success_confirmed']);
         $this->assertTrue($client->runArchiveControlledSmoke('2026-11-28','EA1',$c['xml_sha256'],$f::CONFIRM)['already_reserved']);
         $this->assertSame(1,Http::recorded(fn($r)=>$r->hasHeader('SOAPAction','LoadInvoiceRequest'))->count());
+        $this->assertDatabaseHas('edm_sandbox_trials',['uuid'=>$f::LEGACY_UUID,'load_status'=>'unconfirmed','diagnostic'=>'Lookup: EDM_11062']);
         Http::assertNotSent(fn($r)=>$r->hasHeader('SOAPAction','SendInvoiceRequest'));
         $this->assertDatabaseCount('orders',0);
     }
