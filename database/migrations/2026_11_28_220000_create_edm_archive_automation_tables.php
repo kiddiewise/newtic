@@ -7,6 +7,9 @@ use Illuminate\Support\Facades\DB;
 return new class extends Migration {
     public function up(): void
     {
+        Schema::table('edm_archive_order_loads',function(Blueprint $table){
+            $table->uuid('automation_revision')->nullable();
+        });
         Schema::create('edm_archive_automation_settings',function(Blueprint $table){
             $table->unsignedTinyInteger('id')->primary();
             $table->uuid('account_revision');
@@ -33,5 +36,6 @@ return new class extends Migration {
         if (DB::table('edm_archive_automation_requests')->exists()) throw new \RuntimeException('Archive automation evidence is not empty.');
         Schema::dropIfExists('edm_archive_automation_requests');
         Schema::dropIfExists('edm_archive_automation_settings');
+        Schema::table('edm_archive_order_loads',fn(Blueprint $table)=>$table->dropColumn('automation_revision'));
     }
 };
