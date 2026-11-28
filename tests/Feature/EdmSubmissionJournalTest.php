@@ -107,6 +107,23 @@ final class EdmSubmissionJournalTest extends TestCase
         $this->assertDatabaseCount('orders',0);
     }
 
+    public function test_archive_tracking_shows_fixed_ettn_before_load_only_on_sandbox_site(): void
+    {
+        $f=\App\Services\Invoices\EdmArchiveSmokeFixture::class;
+        config(['app.url'=>\App\Services\Invoices\EdmSandboxSmokeFixture::STAGING_URL,'newtic.checkout_test_mode'=>true]);
+        $this->account();
+        Http::preventStrayRequests();
+        Http::fake();
+        $admin=\App\Models\User::factory()->create();$admin->forceFill(['is_admin'=>true])->save();
+        $this->actingAs($admin)->get(route('admin.edm.edit'))->assertOk()
+            ->assertSee('NEWTIC e-Arşiv test takibi')->assertSee($f::UUID)
+            ->assertSee('kayıtlı e-Arşiv denemesi yok')->assertDontSee('e-Arşiv test PDF / XML ve durumunu sorgula');
+        $this->assertDatabaseCount('edm_sandbox_trials',0);
+        Http::assertNothingSent();
+        config(['app.url'=>'https://another-shop.example.test']);
+        $this->get(route('admin.edm.edit'))->assertOk()->assertDontSee('NEWTIC e-Arşiv test takibi')->assertDontSee($f::UUID);
+    }
+
     public function test_archive_readback_matches_identity_money_and_admin_only_artifacts(): void
     {
         $f=\App\Services\Invoices\EdmArchiveSmokeFixture::class;
