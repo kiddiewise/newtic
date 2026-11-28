@@ -216,6 +216,11 @@ Artisan::command('invoices:process',function(){
     return 0;
 })->purpose('Process explicitly requested invoice records and optional completion rule');
 Schedule::command('invoices:process')->everyMinute()->withoutOverlapping(15);
+Artisan::command('edm:monitor-status',function(){
+    $this->line(json_encode(app(\App\Services\Invoices\EdmStatusMonitor::class)->run(app(\App\Services\Invoices\EdmTestClient::class)),JSON_THROW_ON_ERROR));
+    return 0;
+})->purpose('Read recent test invoice status only; never load or send');
+Schedule::command('edm:monitor-status')->everyFifteenMinutes()->withoutOverlapping(14);
 
 // Private pinned template provisioning for staging only. No network calls.
 Artisan::command('edm:install-order-template',function(){
