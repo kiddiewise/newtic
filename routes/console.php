@@ -216,6 +216,11 @@ Artisan::command('invoices:process',function(){
     return 0;
 })->purpose('Process explicitly requested invoice records and optional completion rule');
 Schedule::command('invoices:process')->everyMinute()->withoutOverlapping(15);
+Artisan::command('edm:archive-auto-drafts',function(){
+    $this->line(json_encode(app(\App\Services\Invoices\EdmArchiveAutomation::class)->process(app(\App\Services\Invoices\EdmTestClient::class)),JSON_THROW_ON_ERROR));
+    return 0;
+})->purpose('Create only authorized completed synthetic archive test drafts once');
+Schedule::command('edm:archive-auto-drafts')->everyFiveMinutes()->withoutOverlapping(15);
 Artisan::command('edm:monitor-status',function(){
     $this->line(json_encode(app(\App\Services\Invoices\EdmStatusMonitor::class)->run(app(\App\Services\Invoices\EdmTestClient::class)),JSON_THROW_ON_ERROR));
     return 0;

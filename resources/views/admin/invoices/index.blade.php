@@ -18,6 +18,28 @@
     <label>Kargo KDV oranı<select name="shipping_vat_rate"><option value="">Belirlenmedi</option>@foreach([1,10,20] as $rate)<option value="{{ $rate }}" @selected((int)$shippingVat===$rate)>%{{ $rate }}</option>@endforeach</select></label>
     <button type="submit" class="admin-secondary">Ayarları kaydet</button>
   </form>
+  @if($canQueue && \App\Services\Invoices\EdmStoreScope::website()===\App\Services\Invoices\EdmSandboxSmokeFixture::STAGING_URL)
+    <details><summary>Otomatik e-Arşiv test taslakları {{ $archiveAuto ? '(Açık)' : '(Kapalı)' }}</summary>
+      <form method="POST" action="{{ route('admin.invoices.archive-automation') }}" class="admin-form">@csrf
+        <input type="hidden" name="enabled" value="1">
+        <p>Yalnızca etkinleştirmeden sonra tamamlanan, ödeme ve sevk bilgileri doğrulanmış anonim sentetik siparişler. Eski siparişler işlenmez; nihai gönderim manuel kalır.</p>
+        <label>Test gönderici adresi<input name="address" required maxlength="1000" autocomplete="off"></label>
+        <label>İlçe<input name="district" required maxlength="255"></label>
+        <label>İl<input name="city" required maxlength="255"></label>
+        <label>Vergi dairesi<input name="tax_office" required maxlength="255"></label>
+        <label class="admin-check"><input type="checkbox" name="confirm_test" value="1" required> Sadece sentetik test taslaklarının otomatik yüklenmesini onaylıyorum.</label>
+        <button type="submit" class="admin-secondary" @disabled(!$archiveLoadReady)>Otomatik e-Arşiv test taslaklarını aç</button>
+      </form>
+      @if($archiveAuto)
+        <form method="POST" action="{{ route('admin.invoices.archive-automation') }}">@csrf
+          <input type="hidden" name="enabled" value="0"><button class="admin-secondary" type="submit">Otomatik e-Arşiv taslaklarını kapat</button>
+        </form>
+      @endif
+      @foreach($archiveAutoRequests as $record)
+        <div class="admin-detail-line"><span>{{ $record->order_number }}</span><strong>{{ ['processing'=>'İşleniyor','acknowledged'=>'Taslak kabul edildi','blocked'=>'Engellendi','uncertain'=>'Sonuç belirsiz'][$record->state] ?? 'Bilinmiyor' }} {{ $record->diagnostic ?? '' }}</strong></div>
+      @endforeach
+    </details>
+  @endif
   @if(!\App\Services\Invoices\EdmStoreScope::sandboxOrders())
     <p role="status">Test siparişleri için EDM gönderimi kapalı. Canlı e-Fatura/e-Arşiv gönderimi henüz desteklenmiyor.</p>
   @elseif(!$dispatchReady)

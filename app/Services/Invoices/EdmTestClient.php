@@ -729,6 +729,10 @@ final class EdmTestClient
                 ||$row->issue_date!==now('Europe/Istanbul')->toDateString()
                 ||!InvoiceDispatch::eligible()->whereKey($order->id)->exists())
                 throw new EdmLookupFailure('ARCHIVE_ORDER_CHANGED');
+            if ($row->automation_revision!==null) {
+                try {EdmArchiveAutomation::assertClaim($order,$current,$row->automation_revision,$row->metadata_digest);}
+                catch(\DomainException $e){throw new EdmLookupFailure('ARCHIVE_AUTO_CONTEXT_CHANGED');}
+            }
             $reply=$this->call('LoadInvoice',$session,$fields);
             try {return EdmNumberedDraftAck::parse($reply,$attempt->uuid,$row->series,(int)substr($row->issue_date,0,4));}
             catch(\DomainException $e){throw new EdmLookupFailure($e->getMessage());}
