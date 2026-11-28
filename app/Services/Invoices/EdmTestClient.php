@@ -683,7 +683,9 @@ final class EdmTestClient
             !in_array($format,['xml','pdf'],true)) throw new \DomainException('ORDER_DOCUMENT_SCOPE');
         $f=EdmSandboxSmokeFixture::class;
         return $this->read($account->username,$account->password,function($session)use($attempt,$account,$format,$f){
-            foreach (['OUT','OUT-EINVOICE',null] as $direction) {
+            $archive=$attempt->profile==='EARSIVFATURA';
+            $buyer=$archive?'11111111111':$f::IDENTIFIER;
+            foreach (['OUT',$archive?'OUT-EARCHIVE':'OUT-EINVOICE',null] as $direction) {
                 if (!\App\Models\EdmSetting::query()->whereKey(1)->where('revision',$account->revision)->where('probe_status','ok')->exists()) throw new EdmLookupFailure('ORDER_ACCOUNT_CHANGED');
                 try {
                     $reply=$this->call('GetInvoice',$session,['INVOICE_SEARCH_KEY'=>array_filter([
@@ -698,11 +700,11 @@ final class EdmTestClient
                 foreach($reply->childNodes as $node) if($node instanceof DOMElement) $children[]=$node;
                 if (!$children||(count($children)===1&&$children[0]->localName==='REQUEST_RETURN'&&$this->value($children[0],'RETURN_CODE')==='0')) continue;
                 if ($format==='xml') {
-                    $e=(new EdmInvoiceXmlEvidence)->parse($reply,$attempt->uuid,$attempt->profile,$f::IDENTIFIER,$f::IDENTIFIER,true);
+                    $e=(new EdmInvoiceXmlEvidence)->parse($reply,$attempt->uuid,$attempt->profile,$f::IDENTIFIER,$buyer,true);
                     if ($e['invoice_number']!==$attempt->observed_invoice_number) throw new EdmLookupFailure('ORDER_DOCUMENT_NUMBER_MISMATCH');
                     return ['bytes'=>$e['private_xml_bytes'],'signature_present'=>$e['signature_element_present']];
                 }
-                return ['bytes'=>EdmSandboxDocuments::pdf($reply,$attempt->uuid,$attempt->observed_invoice_number)];
+                return ['bytes'=>EdmSandboxDocuments::pdf($reply,$attempt->uuid,$attempt->observed_invoice_number,$attempt->profile,$buyer)];
             }
             throw new EdmLookupFailure('GETINVOICE_EMPTY_RESULT');
         });
