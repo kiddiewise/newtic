@@ -685,14 +685,26 @@ final class EdmTestClient
                 if (strlen($bytes)>2*1024*1024) throw new \DomainException('ARCHIVE_FINAL_ARTIFACT_SIZE');
                 $hash=hash('sha256',$bytes);
                 $key='final_'.$format.'_sha256';
-                if ($final->$key!==null&&!hash_equals($final->$key,$hash)) throw new \DomainException('ARCHIVE_FINAL_ARTIFACT_CHANGED');
-                $values[$key]=$hash;
-                $values['final_'.$format.'_ciphertext']=\Illuminate\Support\Facades\Crypt::encryptString(base64_encode($bytes));
+                if ($format==='xml'&&$final->$key!==null&&!hash_equals($final->$key,$hash))
+                    throw new \DomainException('ARCHIVE_FINAL_XML_CHANGED');
+                // Keep the first matched signed pair immutable. A newly
+                // rendered PDF is stored as an exact observation, not an overwrite.
+                $values[$key]=$final->$key??$hash;
+                $values['final_'.$format.'_ciphertext']=$final->{'final_'.$format.'_ciphertext'}??\Illuminate\Support\Facades\Crypt::encryptString(base64_encode($bytes));
             }
         }
         $db::transaction(function()use($db,$a,$f,$values,$observation){
             $account=\App\Models\EdmSetting::query()->whereKey(1)->lockForUpdate()->first();
             if (!$account||$account->revision!==$a->revision||$account->probe_status!=='ok') throw new \DomainException('ARCHIVE_FINAL_ACCOUNT_CHANGED');
+            $locked=$db::table('edm_archive_final_trials')->where('uuid',$f::UUID)->where('account_revision',$a->revision)->lockForUpdate()->first();
+            if (!$locked) throw new \DomainException('ARCHIVE_FINAL_EVIDENCE');
+            foreach (['xml','pdf'] as $format) {
+                $key='final_'.$format.'_sha256';
+                if (isset($values[$key])&&$locked->$key!==null) {
+                    if ($format==='xml'&&!hash_equals($locked->$key,$values[$key])) throw new \DomainException('ARCHIVE_FINAL_XML_CHANGED');
+                    unset($values[$key],$values['final_'.$format.'_ciphertext']);
+                }
+            }
             $db::table('edm_archive_final_trials')->where('uuid',$f::UUID)->where('account_revision',$a->revision)->update($values);
             if ($observation!==null) $db::table('edm_archive_final_observations')->insertOrIgnore($observation);
         },3);
@@ -880,12 +892,17 @@ final class EdmTestClient
         return $this->read($account->username,$account->password,function($session)use($attempt,$account,$format,$f){
             $archive=$attempt->profile==='EARSIVFATURA';
             $buyer=$archive?EdmArchiveOrderLoad::buyer($attempt,$account):$f::IDENTIFIER;
-            foreach (['OUT',$archive?'OUT-EARCHIVE':'OUT-EINVOICE',null] as $direction) {
+            $postSend=$archive&&\Illuminate\Support\Facades\DB::table('edm_order_send_requests')->where('attempt_id',$attempt->id)
+                ->where('account_revision',$account->revision)->whereIn('state',['transport_started','accepted_for_processing','unconfirmed'])->exists();
+            $fallback=null;
+            $scopes=$postSend?[['OUT-EARCHIVE',null],['OUT-EARCHIVE','true'],['OUT',null],[null,null]]:
+                [['OUT',null],[$archive?'OUT-EARCHIVE':'OUT-EINVOICE',null],[null,null]];
+            foreach ($scopes as [$direction,$archived]) {
                 if (!\App\Models\EdmSetting::query()->whereKey(1)->where('revision',$account->revision)->where('probe_status','ok')->exists()) throw new EdmLookupFailure('ORDER_ACCOUNT_CHANGED');
                 try {
                     $reply=$this->call('GetInvoice',$session,['INVOICE_SEARCH_KEY'=>array_filter([
                         'LIMIT'=>'2','ID'=>$attempt->observed_invoice_number,'UUID'=>$attempt->uuid,
-                        'READ_INCLUDED'=>'true','DIRECTION'=>$direction],static fn($value)=>$value!==null),
+                        'READ_INCLUDED'=>'true','DIRECTION'=>$direction,'ISARCHIVED'=>$archived],static fn($value)=>$value!==null),
                         'HEADER_ONLY'=>'N','INVOICE_CONTENT_TYPE'=>strtoupper($format)]);
                 } catch(EdmLookupFailure $e) {
                     if ($e->safeCode==='EDM_11017') continue;
@@ -897,10 +914,14 @@ final class EdmTestClient
                 if ($format==='xml') {
                     $e=(new EdmInvoiceXmlEvidence)->parse($reply,$attempt->uuid,$attempt->profile,$f::IDENTIFIER,$buyer,true);
                     if ($e['invoice_number']!==$attempt->observed_invoice_number) throw new EdmLookupFailure('ORDER_DOCUMENT_NUMBER_MISMATCH');
-                    return ['bytes'=>$e['private_xml_bytes'],'signature_present'=>$e['signature_element_present']];
+                    $artifact=['bytes'=>$e['private_xml_bytes'],'signature_present'=>$e['signature_element_present']];
+                    if (!$postSend||$artifact['signature_present']) return $artifact;
+                    $fallback??=$artifact;
+                    continue;
                 }
                 return ['bytes'=>EdmSandboxDocuments::pdf($reply,$attempt->uuid,$attempt->observed_invoice_number,$attempt->profile,$buyer)];
             }
+            if ($fallback!==null) return $fallback;
             throw new EdmLookupFailure('GETINVOICE_EMPTY_RESULT');
         });
     }
