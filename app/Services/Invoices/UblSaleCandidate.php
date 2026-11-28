@@ -118,7 +118,8 @@ final class UblSaleCandidate
             ||EdmStoreScope::website()!==EdmSandboxSmokeFixture::STAGING_URL
             ||($seller['identifier']??null)!==EdmSandboxSmokeFixture::IDENTIFIER
             ||($buyer['email']??null)!==EdmArchiveSmokeFixture::EMAIL
-            ||($buyer['identifier']??null)!=='11111111111'||!$anonymousArchivePermitted))
+            ||!preg_match('/^[0-9]{10,11}$/D',$buyer['identifier']??'')
+            ||(($buyer['identifier']??null)==='11111111111')!==$anonymousArchivePermitted))
             throw new DomainException('ARCHIVE_ORDER_PROVIDER_SCOPE');
         $header=(new EdmInternetSaleDetails)->build($website,$paymentMethod,$intermediary,$paidAt,$dispatchedAt,$carrierVkn,$carrierTitle);
         $tz=new \DateTimeZone('Europe/Istanbul');
