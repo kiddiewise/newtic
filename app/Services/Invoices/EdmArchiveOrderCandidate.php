@@ -48,6 +48,8 @@ final class EdmArchiveOrderCandidate
                 ||$metadata['seller_id']!==EdmSandboxSmokeFixture::IDENTIFIER
                 ||$metadata['synthetic_anonymous']!==true))
                 throw new DomainException('ARCHIVE_ORDER_EVIDENCE_CHANGED');
+            if ($provider&&($evidence['automation_revision']??null)!==null)
+                EdmArchiveAutomation::assertClaim($order,$account,$evidence['automation_revision'],$evidence['metadata_digest']);
             $anonymous=$metadata['synthetic_anonymous'];
             $buyerId=InvoiceBuyerIdentifier::resolve($order,$anonymous);
             if (($buyerId==='11111111111')!==$anonymous) throw new DomainException('ARCHIVE_CANDIDATE_BUYER');
@@ -91,7 +93,7 @@ final class EdmArchiveOrderCandidate
                 DB::table('edm_archive_order_loads')->insert([
                     'order_id'=>$order->id,'attempt_id'=>$attempt->id,'requested_by'=>$evidence['actor'],
                     'account_revision'=>$account->revision,'series'=>$row->series,'issue_date'=>$date,
-                    'metadata_digest'=>$evidence['metadata_digest'],'payload_ciphertext'=>Crypt::encryptString($json),
+                    'metadata_digest'=>$evidence['metadata_digest'],'automation_revision'=>$evidence['automation_revision']??null,'payload_ciphertext'=>Crypt::encryptString($json),
                     'state'=>'reserved_unknown','created_at'=>now(),'updated_at'=>now(),
                 ]);
                 return ['attempt_id'=>$attempt->id,'uuid'=>$draft->uuid,'submission_allowed'=>false];
