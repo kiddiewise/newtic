@@ -56,8 +56,8 @@ final class EdmSettingsController extends Controller
     {
         try {$result=$client->refreshArchiveSmokeDocuments();}
         catch(Throwable){return redirect()->route('admin.edm.edit')->withErrors(['edm'=>'e-Arşiv test belgeleri doğrulanamadı; yeniden fatura yüklenmedi.']);}
-        if (($result['xml_query']??null)!=='matched'||($result['pdf_query']??null)!=='matched') {
-            return redirect()->route('admin.edm.edit')->withErrors(['edm'=>'e-Arşiv durumu eşleşti; XML veya PDF henüz doğrulanamadı. Yalnızca belge sorgusunu tekrarlayın; yeniden yükleme yapmayın.']);
+        if (($result['status_query']??null)!=='matched'||($result['xml_query']??null)!=='matched'||($result['pdf_query']??null)!=='matched') {
+            return redirect()->route('admin.edm.edit')->withErrors(['edm'=>'e-Arşiv durum veya belge eşleşmesi henüz tamamlanmadı. Yalnızca belge sorgusunu tekrarlayın; yeniden yükleme yapmayın.']);
         }
         return redirect()->route('admin.edm.edit')->with('success','e-Arşiv durumu, XML ve PDF eşleşti. Bu sonuç nihai mali gönderim onayı değildir.');
     }
