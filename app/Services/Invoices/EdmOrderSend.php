@@ -14,6 +14,7 @@ final class EdmOrderSend
         if (DB::transactionLevel()!==0) throw new DomainException('SEND_TRANSACTION');
         [$a,$attempt,$draft,$order]=EdmOrderDocuments::context($id);
         if (!InvoiceDispatch::eligible()->whereKey($order->id)->exists()) throw new DomainException('SEND_ORDER_INELIGIBLE');
+        self::assertCurrentAmounts($order,$draft);
         if (DB::table('edm_order_send_requests')->where('attempt_id',$id)->exists()) throw new DomainException('SEND_ALREADY_RESERVED');
         $status=$client->invoiceStatus($a->username,$a->password,$attempt->uuid,$attempt->profile);
         if ($status['status']!=='ok'||($status['data']['invoice_number']??null)!==$attempt->observed_invoice_number||
@@ -21,8 +22,10 @@ final class EdmOrderSend
         $doc=$client->readOrderDocument($attempt,$a,'xml');
         if ($doc['status']!=='ok'||($doc['data']['signature_present']??false)) throw new DomainException('SEND_XML_NOT_VERIFIED');
         EdmOrderDocuments::assertAmounts($doc['data']['bytes'],$draft);
-        DB::transaction(function()use($id,$actor,$a,$attempt,$order){
+        DB::transaction(function()use($id,$actor,$a,$attempt,$order,$draft){
             $account=EdmSetting::query()->whereKey(1)->lockForUpdate()->first();
+            $locked=\App\Models\Order::query()->lockForUpdate()->findOrFail($order->id);
+            self::assertCurrentAmounts($locked,$draft);
             $row=EdmSubmissionAttempt::query()->lockForUpdate()->findOrFail($id);
             if (!$account||$account->revision!==$a->revision||$account->probe_status!=='ok'||
                 $row->account_revision!==$a->revision||$row->observed_invoice_number!==$attempt->observed_invoice_number||
@@ -36,5 +39,13 @@ final class EdmOrderSend
             'state'=>$state,'diagnostic'=>$result['diagnostic']??null,'updated_at'=>now()]);
         try {(new EdmSubmissionJournal)->reconcile($id,$client);}catch(\Throwable){}
         return $state;
+    }
+
+    private static function assertCurrentAmounts(\App\Models\Order $order,\App\Models\InvoicePreparation $draft): void
+    {
+        $fresh=(new InvoiceAmounts)->preview($order,$draft->shipping_rate);
+        if (!$fresh['complete']||!hash_equals($draft->snapshot_hash,hash('sha256',json_encode($fresh,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)))) {
+            throw new DomainException('SEND_ORDER_SNAPSHOT_CHANGED');
+        }
     }
 }

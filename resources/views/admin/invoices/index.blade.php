@@ -40,9 +40,14 @@
       <div class="admin-detail-line"><a href="{{ route('admin.orders.show',$order) }}">Siparişi aç</a><strong>{{ number_format($order->total_cents/100,2,',','.') }} TL</strong></div>
       @if(isset($archiveMetadata[$order->id]))
         <p role="status">e-Arşiv hazırlığı kaydedildi · Seri {{ $archiveMetadata[$order->id]->series }}. e-Fatura yüklemesi kapalı; e-Arşiv aktarımı henüz açılmadı.</p>
+        @if($archiveCurrent[$order->id] ?? false)
+          <p>Yerel sipariş bilgileri son doğrulanmış kayıtla eşleşiyor.</p>
+        @else
+          <p role="alert">Hazırlık artık güncel değil veya doğrulanamadı. Yeniden kontrol gerekli.</p>
+        @endif
       @endif
-      @if($canQueue && !isset($archiveMetadata[$order->id]))
-        <details style="margin:12px 0"><summary>Belge türü ve e-Arşiv ön kontrolü</summary>
+      @if($canQueue)
+        <details style="margin:12px 0"><summary>{{ isset($archiveMetadata[$order->id]) ? 'e-Arşiv bilgilerini yeniden doğrula' : 'Belge türü ve e-Arşiv ön kontrolü' }}</summary>
           <form method="POST" action="{{ route('admin.invoices.order-preflight',['order'=>$order->id]) }}" class="admin-form">@csrf
             <label>EDM test gönderici VKN/TCKN<input name="seller_id" inputmode="numeric" pattern="[0-9]{10,11}" maxlength="11" required autocomplete="off" value="{{ \App\Services\Invoices\EdmStoreScope::website()===\App\Services\Invoices\EdmSandboxSmokeFixture::STAGING_URL ? \App\Services\Invoices\EdmSandboxSmokeFixture::IDENTIFIER : '' }}"></label>
             <label class="admin-check"><input type="checkbox" name="synthetic_confirm" value="1" required> Bu sipariş yalnızca sentetik test verisi içeriyor; mükellef sorgusunu onaylıyorum.</label>
@@ -57,6 +62,9 @@
             </details>
             <label>Doğrulanmış e-Arşiv seri adayı (kayıt için)<input name="archive_series" pattern="[A-Z0-9]{3}" maxlength="3" autocomplete="off"></label>
             <label class="admin-check"><input type="checkbox" name="save_metadata" value="1"> Doğrulanan e-Arşiv bilgilerini bu sipariş için kaydet; e-Fatura gönderimini kapat.</label>
+            @if(isset($archiveMetadata[$order->id]))
+              <label class="admin-check"><input type="checkbox" name="replace_metadata" value="1"> Önceki yerel hazırlığı geçmişte koruyarak yeni bilgileri kaydet.</label>
+            @endif
             <button class="admin-secondary" type="submit">Sipariş bilgilerini kontrol et</button>
             <small>Yerel ön kontrol veya açık onayla hazırlık kaydı; fatura numarası ayrılmaz ve belge gönderilmez.</small>
           </form>
