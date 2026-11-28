@@ -1,0 +1,23 @@
+name: EDM archive SOAP schema audit
+on:
+  push:
+    branches: ['feat/edm-archive-contract-audit']
+  pull_request:
+    paths:
+      - 'tools/edm_archive_contract_audit.py'
+      - '.github/workflows/edm-archive-contract-audit.yml'
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect public test service schema (no login or invoice calls)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-lxml
+          curl --fail --silent --show-error --proto '=https' --connect-timeout 15 --max-time 60 --max-filesize 10485760 'https://test.edmbilisim.com.tr/EFaturaEDM21ea/EFaturaEDM.svc?singleWsdl' -o "$RUNNER_TEMP/edm-test.wsdl"
+          /usr/bin/python3 tools/edm_archive_contract_audit.py "$RUNNER_TEMP/edm-test.wsdl"
