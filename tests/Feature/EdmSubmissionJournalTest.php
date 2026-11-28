@@ -637,6 +637,117 @@ final class EdmSubmissionJournalTest extends TestCase
         $this->assertDatabaseCount('edm_order_acceptance_trials',1);
     }
 
+    public function test_live_endpoint_rejects_test_and_untrusted_hosts(): void
+    {
+        $v=\App\Services\Invoices\EdmLiveEndpoint::class;
+        $this->assertSame('https://portal2.edmbilisim.com.tr/EFaturaEDM/EFaturaEDM.svc',$v::validate('https://portal2.edmbilisim.com.tr/EFaturaEDM/EFaturaEDM.svc'));
+        foreach ([EdmTestClient::ENDPOINT,'http://portal2.edmbilisim.com.tr/EFaturaEDM/EFaturaEDM.svc','https://portal2.edmbilisim.com.tr.evil.invalid/EFaturaEDM/EFaturaEDM.svc','https://portal2.edmbilisim.com.tr/EFaturaEDM/EFaturaEDM.svc?wsdl','https://user:pass@portal2.edmbilisim.com.tr/EFaturaEDM/EFaturaEDM.svc'] as $bad) {
+            try {$v::validate($bad);$this->fail('Invalid endpoint allowed');}catch(DomainException){}
+        }
+    }
+
+    public function test_live_archive_uses_separate_verified_account_and_real_email_once(): void
+    {
+        $this->exerciseLiveInvoice(false);
+    }
+    public function test_live_einvoice_uses_verified_merchant_and_recipient(): void
+    {
+        $this->exerciseLiveInvoice(true);
+    }
+    private function exerciseLiveInvoice(bool $einvoice): void
+    {
+        $template=null;
+        if ($einvoice) {
+            $path=getenv('NEWTIC_EDM_SECOND_XSLT');
+            if (!$path) $this->markTestSkipped('Official pinned XSLT required');
+            $template=file_get_contents($path);
+        }
+        config(['app.url'=>'https://live-shop.example.invalid','newtic.checkout_test_mode'=>false]);
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-28 12:00:00','Europe/Istanbul'));
+        $endpoint='https://portal2.edmbilisim.com.tr/EFaturaEDM/EFaturaEDM.svc';
+        $seller='1234567891';$buyer='1234567890';$gb='urn:mail:gb@seller.example.invalid';
+        $alias=$einvoice?'urn:mail:pk@buyer.example.invalid':'customer@example.com';
+        $series=$einvoice?'NT9':'EA9';$number=$series.'2026000000001';$profile=$einvoice?'TEMELFATURA':'EARSIVFATURA';
+        $admin=\App\Models\User::factory()->create();$admin->forceFill(['is_admin'=>true])->save();
+        $this->account();
+        $o=$this->dispatchOrder('completed',true,false);
+        $o->forceFill(['invoice_type'=>'corporate','tax_number'=>$buyer,'company_title'=>'Fixture buyer','tax_office'=>'Esenler','customer_email'=>'customer@example.com'])->save();
+        $o->paytrAttempts()->update(['reconciliation_result'=>'callback_success','processed_at'=>now()]);
+        $testOrder=$this->dispatchOrder();
+        $sent=false;$xml=null;$uuid=null;
+        Http::preventStrayRequests();
+        Http::fake([$endpoint=>function($req)use($seller,$buyer,$gb,$alias,$series,$number,$profile,$einvoice,&$sent,&$xml,&$uuid){
+            $m=$req->header('SOAPAction')[0];
+            if ($m==='LoginRequest') {
+                $this->assertStringContainsString('<USER_NAME>live-fixture</USER_NAME>',$req->body());
+                $this->assertStringNotContainsString('<USER_NAME>fixture</USER_NAME>',$req->body());
+            }
+            if ($m==='LoadInvoiceRequest') {
+                $this->assertSame(0,DB::transactionLevel());
+                $this->assertDatabaseHas('edm_live_invoices',['load_state'=>'transport_started']);
+                $doc=new \DOMDocument();$this->assertTrue($doc->loadXML($req->body(),LIBXML_NONET));
+                $xp=new \DOMXPath($doc);$xp->registerNamespace('edm','http://tempuri.org/');
+                $base='//edm:LoadInvoiceRequest/INVOICE';
+                $uuid=$xp->evaluate('string('.$base.'/@UUID)');
+                $this->assertSame($seller,$xp->evaluate('string('.$base.'/HEADER/SENDER)'));
+                $this->assertSame($buyer,$xp->evaluate('string('.$base.'/HEADER/RECEIVER)'));
+                $this->assertSame($alias,$xp->evaluate('string('.$base.'/HEADER/TO)'));
+                $xml=base64_decode($xp->evaluate('string('.$base.'/CONTENT)'),true);
+                $this->assertStringNotContainsString('NOT_FOR_SUBMISSION',$xml);
+                if (!$einvoice) $this->assertStringContainsString('customer@example.com',$xml);
+                $xml=str_replace(\App\Services\Invoices\UblSaleCandidate::EDM_SERIAL_SENTINEL,$number,$xml);
+            }
+            if ($m==='SendInvoiceRequest') {
+                $this->assertFalse($sent);$sent=true;
+                $this->assertDatabaseHas('edm_live_invoices',['send_state'=>'transport_started']);
+                $this->assertStringContainsString($alias,$req->body());
+                $this->assertSame(0,DB::transactionLevel());
+            }
+            $flag=$einvoice?'false':'true';$bit=$einvoice?'0':'1';
+            $body=match($m){
+                'LoginRequest'=>'<SESSION_ID>live-fixture-session</SESSION_ID>',
+                'CheckCounterRequest'=>'<COUNTER_LEFT>10</COUNTER_LEFT>',
+                'LogoutRequest'=>'<REQUEST_RETURN><RETURN_CODE>0</RETURN_CODE></REQUEST_RETURN>',
+                'GetCompanyRequest'=>'<GetCompanyList><VKN>'.$seller.'</VKN><UNVAN>Fixture seller</UNVAN><GB>'.$gb.'</GB><SERIALLIST><SERIAL>'.$series.'</SERIAL><YEAR>2026</YEAR><ACTIVEFLAG>1</ACTIVEFLAG><EARCHIVEFLAG>'.$bit.'</EARCHIVEFLAG><INTERNETFLAG>'.$bit.'</INTERNETFLAG></SERIALLIST></GetCompanyList>',
+                'CheckUserRequest'=>$einvoice?'<USER><IDENTIFIER>'.$buyer.'</IDENTIFIER><UNIT>PK</UNIT><ALIAS>'.$alias.'</ALIAS></USER>':'<REQUEST_RETURN><RETURN_CODE>0</RETURN_CODE></REQUEST_RETURN>',
+                'LoadInvoiceRequest'=>'<REQUEST_RETURN><RETURN_CODE>0</RETURN_CODE></REQUEST_RETURN><INVOICE UUID="'.$uuid.'" ID="'.$number.'"/>',
+                'SendInvoiceRequest'=>'<REQUEST_RETURN><RETURN_CODE>0</RETURN_CODE></REQUEST_RETURN><INVOICE UUID="'.$uuid.'" ID="'.$number.'"/>',
+                'GetInvoiceStatusRequest'=>'<INVOICE_STATUS UUID="'.$uuid.'" ID="'.$number.'"><HEADER><EARCHIVE>'.$flag.'</EARCHIVE><PROFILEID>'.$profile.'</PROFILEID></HEADER><STATUS>'.($sent?'SEND - SUCCEED':'LOAD - SUCCEED').'</STATUS><DIRECTION>OUT</DIRECTION></INVOICE_STATUS>',
+                'GetInvoiceRequest'=>'<INVOICE UUID="'.$uuid.'" ID="'.$number.'"><HEADER><SENDER>'.$seller.'</SENDER><RECEIVER>'.$buyer.'</RECEIVER><PROFILEID>'.$profile.'</PROFILEID></HEADER><CONTENT>'.base64_encode(str_contains($req->body(),'<INVOICE_CONTENT_TYPE>XML</INVOICE_CONTENT_TYPE>')?($sent?str_replace('</Invoice>','<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"/></Invoice>',$xml):$xml):"%PDF-1.4\nfixture\n%%EOF\n").'</CONTENT></INVOICE>',
+                default=>throw new \RuntimeException('Unexpected operation'),
+            };
+            return Http::response($this->soap(substr($m,0,-7),$body));
+        }]);
+        $config=new \App\Services\Invoices\EdmLiveConfiguration;
+        $config->configure($admin->id,['endpoint'=>$endpoint,'username'=>'live-fixture','password'=>'live-secret','seller_id'=>$seller,'address'=>'Seller address',
+            'district'=>'Esenler','city'=>'İstanbul','tax_office'=>'Esenler',($einvoice?'einvoice_series':'archive_series')=>$series],$template);
+        Http::assertNotSent(fn($r)=>in_array($r->header('SOAPAction')[0],['LoadInvoiceRequest','SendInvoiceRequest'],true));
+        $this->assertFalse(\App\Services\Invoices\EdmLiveConfiguration::active());
+        $this->assertStringNotContainsString('live-secret',DB::table('edm_live_accounts')->value('password'));
+        $this->actingAs(\App\Models\User::factory()->create())->get(route('admin.edm.live'))->assertForbidden();
+        $this->actingAs($admin)->get(route('admin.edm.live'))->assertOk()->assertDontSee('live-secret')->assertDontSee($testOrder->order_number);
+        $this->post(route('admin.edm.live.select'),['mode'=>'live'])->assertSessionHasErrors('edm');
+        $this->post(route('admin.edm.live.select'),['mode'=>'live','confirm_live'=>1])->assertSessionHasNoErrors();
+        $svc=new \App\Services\Invoices\EdmLiveInvoiceService;
+        $input=['confirm_metadata'=>true,'payment_date'=>'2026-11-28','dispatch_date'=>'2026-11-28','carrier_vkn'=>'1234567890','carrier_title'=>'Fixture carrier'];
+        try {$svc->load($testOrder->id,$admin->id,$input);$this->fail('Test order accepted');}catch(DomainException){}
+        $result=$svc->load($o->id,$admin->id,$input);
+        $this->assertTrue($result['accepted']);
+        $id=$result['id'];
+        try {$svc->load($o->id,$admin->id,$input);$this->fail('Duplicate load allowed');}catch(DomainException){}
+        $this->assertTrue($svc->send($id,$admin->id));
+        try {$svc->send($id,$admin->id);$this->fail('Duplicate send allowed');}catch(DomainException){}
+        $this->assertSame('send_succeeded',$svc->refresh($id)['portal']);
+        $this->assertSame($number,$svc->download($id,'pdf')['number']);
+        $this->assertDatabaseCount('edm_live_invoices',1);
+        $this->assertDatabaseCount('edm_submission_attempts',0);
+        $this->assertSame(1,Http::recorded(fn($r)=>$r->hasHeader('SOAPAction','LoadInvoiceRequest'))->count());
+        $this->assertSame(1,Http::recorded(fn($r)=>$r->hasHeader('SOAPAction','SendInvoiceRequest'))->count());
+        Http::assertNotSent(fn($r)=>$r->url()===EdmTestClient::ENDPOINT);
+        $config->select($admin->id,false);
+        $this->assertFalse(\App\Services\Invoices\EdmLiveConfiguration::active());
+    }
+
     public function test_archive_trial_summary_is_redacted_and_read_only(): void
     {
         $f=\App\Services\Invoices\EdmArchiveSmokeFixture::class;
