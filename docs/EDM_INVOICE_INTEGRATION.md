@@ -192,3 +192,8 @@ Explicit replacement after fresh preflight permits corrected local metadata on t
 ## v1.0.63 — order-specific local archive candidate
 
 Admin-only POST produces a private unsigned UBL archive candidate using the current verified encrypted metadata, order snapshot, recorded seller identifier and explicitly entered seller party details. It rechecks store/account, payment eligibility and existing invoice operations under locks. No persistent fiscal UUID or number, provider operation, signature or customer delivery. XML carries NOT_FOR_SUBMISSION. Candidate preview is not a replacement for actual provider acceptance or an official fiscal invoice. Non-test orders are blocked.
+
+
+## v1.0.64 — manual synthetic order archive draft and readback
+
+Only on the original sandbox store and account, after the corrected synthetic fixture has an acknowledged allocated number and matched status, XML and PDF evidence, an admin may explicitly request a single anonymous synthetic order archive draft. Fresh order and series evidence, immutable metadata digest and the account revision are checked; the email is non-deliverable. Persist the preparation, ETTN, encrypted exact payload and transport claim atomically before the SOAP load. Never retry a consumed claim. Reconcile by ETTN and use the existing private order-document storage to validate matching provider XML/PDF and amounts. Corporate/known taxpayer archive transport, automatic archive issuance and final archive send remain closed pending actual provider evidence. No production credentials or endpoint are used. The release evidence workflow prints only allowlisted state and technical error code.

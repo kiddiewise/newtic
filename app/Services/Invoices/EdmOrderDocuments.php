@@ -21,9 +21,17 @@ final class EdmOrderDocuments
         $draft=InvoicePreparation::query()->findOrFail($attempt->invoice_preparation_id);
         $order=Order::query()->findOrFail($draft->order_id);
         if (!InvoiceDispatch::staging()||!$a?->configured()||$a->probe_status!=='ok'||$a->revision!==$attempt->account_revision||
-            !$order->is_test||$attempt->uuid!==$draft->uuid||$attempt->profile!==EdmSandboxSmokeFixture::PROFILE||
+            !$order->is_test||$attempt->uuid!==$draft->uuid||!in_array($attempt->profile,[EdmSandboxSmokeFixture::PROFILE,'EARSIVFATURA'],true)||
             $attempt->last_load_result!=='draft_acknowledged'||$attempt->state!=='provider_record_found'||
-            !preg_match('/^A01[0-9]{13}$/D',$attempt->observed_invoice_number??'')) throw new DomainException('ORDER_DOCUMENT_SCOPE');
+            !preg_match('/^[A-Z0-9]{3}[0-9]{13}$/D',$attempt->observed_invoice_number??'')) throw new DomainException('ORDER_DOCUMENT_SCOPE');
+        if ($attempt->profile==='EARSIVFATURA') {
+            $archive=DB::table('edm_archive_order_loads')->where('attempt_id',$id)->where('order_id',$order->id)
+                ->where('account_revision',$a->revision)->where('state','draft_acknowledged')->first();
+            if (!EdmStoreScope::sandboxOrders()||EdmStoreScope::website()!==EdmSandboxSmokeFixture::STAGING_URL
+                ||!$archive||!str_starts_with($attempt->observed_invoice_number,$archive->series.substr($archive->issue_date,0,4)))
+                throw new DomainException('ORDER_ARCHIVE_DOCUMENT_SCOPE');
+        } elseif (!preg_match('/^A01[0-9]{13}$/D',$attempt->observed_invoice_number))
+            throw new DomainException('ORDER_DOCUMENT_SCOPE');
         return [$a,$attempt,$draft,$order];
     }
 

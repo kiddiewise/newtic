@@ -488,10 +488,16 @@ final class EdmTestClient
             ||!preg_match('/^[A-Z0-9]{3}[0-9]{13}$/D',$trial->allocated_invoice_id??'')) throw new \DomainException('ARCHIVE_TRIAL_UNVERIFIED');
         $current=static fn()=>\App\Models\EdmSetting::query()->whereKey(1)->where('revision',$account->revision)->where('probe_status','ok')->exists();
         $status=$this->invoiceStatus($account->username,$account->password,$f::UUID,'EARSIVFATURA');
-        if (!$current()||($status['status']??null)!=='ok'||($status['data']['invoice_number']??null)!==$trial->allocated_invoice_id)
-            throw new \DomainException('ARCHIVE_STATUS_UNVERIFIED');
-        $out=['status_query'=>'matched','portal_state'=>$status['data']['portal_state'],'archive_report'=>$status['data']['archive_report'],
-            'fiscal_success_confirmed'=>false,'xml_query'=>'unconfirmed','pdf_query'=>'unconfirmed'];
+        if (!$current()) throw new \DomainException('ARCHIVE_ACCOUNT_CHANGED');
+        $matched=($status['status']??null)==='ok'&&($status['data']['invoice_number']??null)===$trial->allocated_invoice_id;
+        // Status and artifacts are independent read-only evidence. A failed
+        // status parser must not prevent exact UUID/number XML recovery.
+        $out=['status_query'=>$matched?'matched':'unconfirmed',
+            'portal_state'=>$matched?$status['data']['portal_state']:null,
+            'archive_report'=>$matched?$status['data']['archive_report']:null,
+            'status_diagnostic'=>$matched?null:($this->safeDiagnostic($status['diagnostic']??null)??'Lookup: STATUS_NUMBER_UNVERIFIED'),
+            'fiscal_success_confirmed'=>false,'xml_query'=>'unconfirmed','pdf_query'=>'unconfirmed',
+            'xml_diagnostic'=>null,'pdf_diagnostic'=>null];
         foreach (['xml','pdf'] as $format) {
             if ($format==='pdf'&&$out['xml_query']!=='matched') break;
             $result=$this->read($account->username,$account->password,function($session)use($f,$trial,$format,$current){
@@ -516,15 +522,22 @@ final class EdmTestClient
                 }
                 throw new EdmLookupFailure('GETINVOICE_EMPTY_RESULT');
             });
-            if (($result['status']??null)==='ok'&&$current()) {
-                EdmSandboxDocuments::store($f::UUID,$account->revision,$trial->allocated_invoice_id,$format,$result['data']['bytes']);
-                $out[$format.'_query']='matched';
-                if ($format==='xml') $out['signature_element_present']=$result['data']['signature_present'];
-            }
+            if (!$current()) throw new \DomainException('ARCHIVE_ACCOUNT_CHANGED');
+            if (($result['status']??null)==='ok') {
+                try {
+                    EdmSandboxDocuments::store($f::UUID,$account->revision,$trial->allocated_invoice_id,$format,$result['data']['bytes']);
+                    $out[$format.'_query']='matched';
+                    if ($format==='xml') $out['signature_element_present']=$result['data']['signature_present'];
+                } catch (\DomainException $e) {
+                    $out[$format.'_diagnostic']=$this->safeDiagnostic('Lookup: '.$e->getMessage())??'Lookup: ARTIFACT_STORAGE_UNCONFIRMED';
+                }
+            } else $out[$format.'_diagnostic']=$this->safeDiagnostic($result['diagnostic']??null)??'Lookup: ARTIFACT_UNCONFIRMED';
         }
         if (!$current()) throw new \DomainException('ARCHIVE_ACCOUNT_CHANGED');
         $db::table('edm_sandbox_trials')->where('uuid',$f::UUID)->where('account_revision',$account->revision)->update([
-            'status_query'=>$out['status_query'],'xml_query'=>$out['xml_query'],'pdf_query'=>$out['pdf_query'],'updated_at'=>now()]);
+            'status_query'=>$out['status_query'],'xml_query'=>$out['xml_query'],'pdf_query'=>$out['pdf_query'],
+            'first_status_diagnostic'=>$trial->first_status_diagnostic??$out['status_diagnostic'],
+            'first_xml_diagnostic'=>$trial->first_xml_diagnostic??$out['xml_diagnostic'],'updated_at'=>now()]);
         return $out;
     }
 
@@ -540,6 +553,34 @@ final class EdmTestClient
             'status_query'=>$row->status_query,'xml_query'=>$row->xml_query,'pdf_query'=>$row->pdf_query,
             'first_status_diagnostic'=>$row->first_status_diagnostic,'first_xml_diagnostic'=>$row->first_xml_diagnostic,
             'already_reserved'=>$existing,'automatic_retry'=>false,'fiscal_success_confirmed'=>false];
+    }
+
+    /** One committed synthetic order reservation, no retry or final send. */
+    public function loadReservedArchiveOrder(int $attemptId): array
+    {
+        [$account,$attempt,$row,$fields]=EdmArchiveOrderLoad::transport($attemptId);
+        $r=$this->read($account->username,$account->password,function($session)use($account,$attempt,$row,$fields){
+            $current=\App\Models\EdmSetting::query()->find(1);
+            $order=\App\Models\Order::query()->findOrFail($row->order_id);
+            if (!EdmArchiveOrderLoad::ready($current)||$current->revision!==$account->revision
+                ||!EdmArchiveOrderMetadata::verified($order,$current)
+                ||$row->issue_date!==now('Europe/Istanbul')->toDateString()
+                ||!InvoiceDispatch::eligible()->whereKey($order->id)->exists())
+                throw new EdmLookupFailure('ARCHIVE_ORDER_CHANGED');
+            $reply=$this->call('LoadInvoice',$session,$fields);
+            try {return EdmNumberedDraftAck::parse($reply,$attempt->uuid,$row->series,(int)substr($row->issue_date,0,4));}
+            catch(\DomainException $e){throw new EdmLookupFailure($e->getMessage());}
+        });
+        $ack=$r['status']==='ok'&&($r['data']['draft_acknowledged']??false)===true;
+        $journal=new EdmSubmissionJournal;
+        $journal->recordLoadObservation($attempt->id,$account->revision,$ack,$ack?$r['data']['allocated_invoice_id']:null);
+        \Illuminate\Support\Facades\DB::table('edm_archive_order_loads')->where('id',$row->id)
+            ->where('account_revision',$account->revision)->where('state','transport_started')->update([
+                'state'=>$ack?'draft_acknowledged':'unconfirmed','diagnostic'=>$this->safeDiagnostic($r['diagnostic']??null),'updated_at'=>now(),
+            ]);
+        try {$journal->reconcile($attempt->id,$this);}catch(Throwable){}
+        return ['load_status'=>$ack?'draft_acknowledged':'unconfirmed','diagnostic'=>$this->safeDiagnostic($r['diagnostic']??null),
+            'attempt_id'=>$attempt->id,'fiscal_success_confirmed'=>false];
     }
 
     public function loadQueuedOrderDraft(object $request): array
@@ -655,7 +696,9 @@ final class EdmTestClient
             !in_array($format,['xml','pdf'],true)) throw new \DomainException('ORDER_DOCUMENT_SCOPE');
         $f=EdmSandboxSmokeFixture::class;
         return $this->read($account->username,$account->password,function($session)use($attempt,$account,$format,$f){
-            foreach (['OUT','OUT-EINVOICE',null] as $direction) {
+            $archive=$attempt->profile==='EARSIVFATURA';
+            $buyer=$archive?'11111111111':$f::IDENTIFIER;
+            foreach (['OUT',$archive?'OUT-EARCHIVE':'OUT-EINVOICE',null] as $direction) {
                 if (!\App\Models\EdmSetting::query()->whereKey(1)->where('revision',$account->revision)->where('probe_status','ok')->exists()) throw new EdmLookupFailure('ORDER_ACCOUNT_CHANGED');
                 try {
                     $reply=$this->call('GetInvoice',$session,['INVOICE_SEARCH_KEY'=>array_filter([
@@ -670,11 +713,11 @@ final class EdmTestClient
                 foreach($reply->childNodes as $node) if($node instanceof DOMElement) $children[]=$node;
                 if (!$children||(count($children)===1&&$children[0]->localName==='REQUEST_RETURN'&&$this->value($children[0],'RETURN_CODE')==='0')) continue;
                 if ($format==='xml') {
-                    $e=(new EdmInvoiceXmlEvidence)->parse($reply,$attempt->uuid,$attempt->profile,$f::IDENTIFIER,$f::IDENTIFIER,true);
+                    $e=(new EdmInvoiceXmlEvidence)->parse($reply,$attempt->uuid,$attempt->profile,$f::IDENTIFIER,$buyer,true);
                     if ($e['invoice_number']!==$attempt->observed_invoice_number) throw new EdmLookupFailure('ORDER_DOCUMENT_NUMBER_MISMATCH');
                     return ['bytes'=>$e['private_xml_bytes'],'signature_present'=>$e['signature_element_present']];
                 }
-                return ['bytes'=>EdmSandboxDocuments::pdf($reply,$attempt->uuid,$attempt->observed_invoice_number)];
+                return ['bytes'=>EdmSandboxDocuments::pdf($reply,$attempt->uuid,$attempt->observed_invoice_number,$attempt->profile,$buyer)];
             }
             throw new EdmLookupFailure('GETINVOICE_EMPTY_RESULT');
         });
@@ -683,7 +726,7 @@ final class EdmTestClient
     public function sendReservedOrderDraft(\App\Models\EdmSubmissionAttempt $attempt,\App\Models\EdmSetting $account): array
     {
         [$current,$row]=EdmOrderDocuments::context($attempt->id);
-        if ($current->revision!==$account->revision||$row->observed_invoice_number!==$attempt->observed_invoice_number||
+        if ($attempt->profile!==EdmSandboxSmokeFixture::PROFILE||$current->revision!==$account->revision||$row->observed_invoice_number!==$attempt->observed_invoice_number||
             !\Illuminate\Support\Facades\DB::table('edm_order_send_requests')->where('attempt_id',$attempt->id)
                 ->where('account_revision',$account->revision)->where('invoice_id',$attempt->observed_invoice_number)->where('state','outcome_unknown')->exists()) throw new \DomainException('SEND_NOT_RESERVED');
         $f=EdmSandboxSmokeFixture::class;
@@ -781,7 +824,7 @@ final class EdmTestClient
                 $invoice->setAttribute('ID',$value['ID']);
                 $invoiceHeader=$invoice->appendChild($doc->createElement('HEADER'));
                 foreach ($value['HEADER'] as $name=>$text) {
-                    if ($name==='INTERNETSALESDETAILS' && is_array($text) && $value['UUID']===EdmArchiveSmokeFixture::UUID) {
+                    if ($name==='INTERNETSALESDETAILS' && is_array($text) && ($value['HEADER']['EARCHIVE']??null)==='true') {
                         $this->appendArchiveDetails($doc,$invoiceHeader,$name,$text);
                     } else $this->append($doc,$invoiceHeader,$name,$text);
                 }

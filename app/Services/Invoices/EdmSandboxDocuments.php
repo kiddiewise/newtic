@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 /** Private sandbox artifacts only, tied to the exact numbered trial. */
 final class EdmSandboxDocuments
 {
-    public static function pdf(DOMElement $reply,string $uuid,string $number): string
+    public static function pdf(DOMElement $reply,string $uuid,string $number,?string $profile=null,?string $buyer=null): string
     {
         $one=static function(DOMElement $parent,string $name): DOMElement {
             $nodes=[];
@@ -30,8 +30,8 @@ final class EdmSandboxDocuments
         $header=$one($i,'HEADER');
         $f=EdmSandboxSmokeFixture::class;
         if (strtolower($i->getAttribute('UUID'))!==strtolower($uuid)||$i->getAttribute('ID')!==$number
-            ||$value($one($header,'SENDER'))!==$f::IDENTIFIER||$value($one($header,'RECEIVER'))!==($uuid===EdmArchiveSmokeFixture::UUID?'11111111111':$f::IDENTIFIER)
-            ||$value($one($header,'PROFILEID'))!==($uuid===EdmArchiveSmokeFixture::UUID?'EARSIVFATURA':$f::PROFILE)) throw new EdmLookupFailure('PDF_IDENTITY_MISMATCH');
+            ||$value($one($header,'SENDER'))!==$f::IDENTIFIER||$value($one($header,'RECEIVER'))!==($buyer??($uuid===EdmArchiveSmokeFixture::UUID?'11111111111':$f::IDENTIFIER))
+            ||$value($one($header,'PROFILEID'))!==($profile??($uuid===EdmArchiveSmokeFixture::UUID?'EARSIVFATURA':$f::PROFILE))) throw new EdmLookupFailure('PDF_IDENTITY_MISMATCH');
         $encoded=preg_replace('/[\r\n\t ]/','',$value($one($i,'CONTENT')));
         if (!$encoded || strlen($encoded)>3*1024*1024) throw new EdmLookupFailure('PDF_CONTENT_SIZE');
         $bytes=base64_decode($encoded,true);

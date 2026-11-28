@@ -39,7 +39,7 @@
       <label class="admin-check"><input type="checkbox" name="orders[]" value="{{ $order->id }}" form="invoice-bulk" @disabled(isset($archiveMetadata[$order->id]))> {{ $order->order_number }} · {{ $order->statusLabel() }}</label>
       <div class="admin-detail-line"><a href="{{ route('admin.orders.show',$order) }}">Siparişi aç</a><strong>{{ number_format($order->total_cents/100,2,',','.') }} TL</strong></div>
       @if(isset($archiveMetadata[$order->id]))
-        <p role="status">e-Arşiv hazırlığı kaydedildi · Seri {{ $archiveMetadata[$order->id]->series }}. e-Fatura yüklemesi kapalı; e-Arşiv aktarımı henüz açılmadı.</p>
+        <p role="status">e-Arşiv hazırlığı kaydedildi · Seri {{ $archiveMetadata[$order->id]->series }}. e-Fatura yüklemesi kapalı.</p>
         @if($archiveCurrent[$order->id] ?? false)
           <p>Yerel sipariş bilgileri son doğrulanmış kayıtla eşleşiyor.</p>
           <details><summary>e-Arşiv teknik XML indir</summary>
@@ -56,6 +56,21 @@
               <button class="admin-secondary" type="submit">Teknik XML indir</button>
             </form>
           </details>
+          @if($archiveLoadReady && $archiveMetadata[$order->id]->buyer_classification==='archive_test_anonymous')
+            <details><summary>EDM e-Arşiv test taslağı oluştur</summary>
+              <form method="POST" action="{{ route('admin.invoices.archive-load',['order'=>$order->id]) }}" class="admin-form">@csrf
+                <p>Sadece doğrulanmış anonim sentetik sipariş için tek seferlik test taslağı. Gönderici kimliği EDM test hesabından, alıcı e-postası teslim edilemeyen test adresinden alınır. Nihai gönderim yapılmaz.</p>
+                <label>Test göndericisi adresi<input name="address" maxlength="1000" required></label>
+                <label>İlçe<input name="district" maxlength="255" required></label>
+                <label>İl<input name="city" maxlength="255" required></label>
+                <label>Vergi dairesi<input name="tax_office" maxlength="255" required></label>
+                <label class="admin-check"><input type="checkbox" name="confirm_archive_load" value="1" required> Bu sentetik sipariş için tek EDM test taslağı yüklemesini onaylıyorum.</label>
+                <button type="submit" class="admin-primary">EDM e-Arşiv test taslağı oluştur</button>
+              </form>
+            </details>
+          @else
+            <p>e-Arşiv test yüklemesi için EDM kabulü, PDF/XML ve anonim test siparişi koşulları aranır.</p>
+          @endif
         @else
           <p role="alert">Hazırlık artık güncel değil veya doğrulanamadı. Yeniden kontrol gerekli.</p>
         @endif
@@ -150,7 +165,9 @@
             @foreach($documents[$row->attempt_id] ?? [] as $doc)
               <a class="admin-secondary" href="{{ route('admin.invoices.documents.download',['attempt'=>$row->attempt_id,'format'=>$doc->format]) }}">{{ strtoupper($doc->format) }} indir</a>
             @endforeach
-            @if(isset($sendRequests[$row->attempt_id]))
+            @if($row->profile==='EARSIVFATURA')
+              <p>e-Arşiv nihai gönderim doğrulaması bekleniyor. Bu kayıt yalnızca test taslağıdır.</p>
+            @elseif(isset($sendRequests[$row->attempt_id]))
               <p>Gönderim: {{ ['accepted_for_processing'=>'EDM işleme aldı','unconfirmed'=>'Sonuç belirsiz','outcome_unknown'=>'İşlem ayrıldı','transport_started'=>'Gönderim başladı'][$sendRequests[$row->attempt_id]->state] ?? 'Bilinmiyor' }}. Nihai durum için sorgulayın.</p>
             @elseif($row->last_lookup_state==='matched' && $row->last_portal_state==='draft' && !$row->last_gib_code)
               <form method="POST" action="{{ route('admin.invoices.send',['attempt'=>$row->attempt_id]) }}" class="admin-form">@csrf

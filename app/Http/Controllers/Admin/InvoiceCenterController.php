@@ -49,7 +49,7 @@ final class InvoiceCenterController extends Controller
         $dispatches=DB::table('invoice_dispatch_requests as q')->join('orders as o','o.id','=','q.order_id')
             ->select('q.id','q.order_id','q.state','q.diagnostic','o.order_number')->latest('q.id')->limit(30)->get();
         $auto=(bool)$account?->auto_invoice; $shippingVat=$account?->shipping_vat_rate;
-        $archiveMetadata=DB::table('edm_archive_order_metadata')->whereIn('order_id',$pending->getCollection()->pluck('id'))->select('order_id','series','confirmed_at')->get()->keyBy('order_id');
+        $archiveMetadata=DB::table('edm_archive_order_metadata')->whereIn('order_id',$pending->getCollection()->pluck('id'))->select('order_id','series','confirmed_at','buyer_classification')->get()->keyBy('order_id');
         $archiveCurrent=[];
         if ($account && $archiveMetadata->isNotEmpty()) {
             foreach (\App\Models\Order::query()->whereIn('id',$archiveMetadata->keys())->get() as $reserved) {
@@ -57,12 +57,13 @@ final class InvoiceCenterController extends Controller
             }
         }
         $dispatchReady=\App\Services\Invoices\InvoiceDispatch::ready($account);
+        $archiveLoadReady=\App\Services\Invoices\EdmArchiveOrderLoad::ready($account);
         $canQueue=\App\Services\Invoices\InvoiceDispatch::staging()&&$revision!==null;
         $attemptIds=$rows->getCollection()->pluck('attempt_id')->filter()->all();
         $documents=DB::table('edm_order_documents')->whereIn('attempt_id',$attemptIds)->where('account_revision',$revision)->select('attempt_id','format','byte_count','signature_present')->get()->groupBy('attempt_id');
         $documentChecks=DB::table('edm_order_document_checks')->whereIn('attempt_id',$attemptIds)->where('account_revision',$revision)->get()->groupBy('attempt_id');
         $sendRequests=DB::table('edm_order_send_requests')->whereIn('attempt_id',$attemptIds)->where('account_revision',$revision)->select('attempt_id','state','diagnostic')->get()->keyBy('attempt_id');
-        return response()->view('admin.invoices.index',compact('documents','documentChecks','sendRequests','rows','counts','filter','pending','dispatches','auto','shippingVat','dispatchReady','canQueue','archiveMetadata','archiveCurrent'))
+        return response()->view('admin.invoices.index',compact('documents','documentChecks','sendRequests','rows','counts','filter','pending','dispatches','auto','shippingVat','dispatchReady','canQueue','archiveMetadata','archiveCurrent','archiveLoadReady'))
             ->header('Cache-Control','private, no-store, max-age=0');
     }
 
@@ -183,6 +184,23 @@ final class InvoiceCenterController extends Controller
             'Cache-Control'=>'private, no-store, max-age=0','X-Content-Type-Options'=>'nosniff',
             'Content-Security-Policy'=>"sandbox; default-src 'none'",
         ]);
+    }
+
+    public function archiveLoad(Request $request,\App\Models\Order $order,\App\Services\Invoices\EdmArchiveOrderLoad $service,EdmTestClient $client): RedirectResponse
+    {
+        abort_unless(\App\Services\Invoices\EdmStoreScope::sandboxOrders()&&$order->is_test,404);
+        $data=$request->validate([
+            'address'=>['required','string','max:1000'],'district'=>['required','string','max:255'],
+            'city'=>['required','string','max:255'],'tax_office'=>['required','string','max:255'],
+            'confirm_archive_load'=>['required','accepted'],
+        ]);
+        unset($data['confirm_archive_load']);
+        try {$r=$service->submit($order->id,$request->user()->id,$data,$client);}
+        catch(Throwable) {return redirect()->route('admin.invoices.index')->withErrors(['invoice'=>'e-Arşiv test yükleme koşulları sağlanmadı veya sonuç belirsiz. İşlem kaydını kontrol edin; tekrar yükleme yapmayın.']);}
+        $back=redirect()->route('admin.invoices.index');
+        return $r['load_status']==='draft_acknowledged'
+            ?$back->with('success','EDM e-Arşiv test taslağını kabul etti. Belge durumunu ve PDF/XML kayıtlarını sorgulayın.')
+            :$back->withErrors(['invoice'=>'EDM e-Arşiv taslağı doğrulanamadı. Tekrar yüklenmez; durumunu sorgulayın. '.($r['diagnostic']??'')]);
     }
 
     public function classifyBuyer(Request $request,EdmTestClient $client): Response
