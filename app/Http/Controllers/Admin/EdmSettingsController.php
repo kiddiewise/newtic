@@ -24,10 +24,15 @@ final class EdmSettingsController extends Controller
     {
         $settings = EdmSetting::query()->find(1);
         $trials=[]; $documents=[]; $faultDetails=[];
+        $archiveScope=\App\Services\Invoices\EdmStoreScope::sandboxOrders()
+            && \App\Services\Invoices\EdmStoreScope::website()===\App\Services\Invoices\EdmSandboxSmokeFixture::STAGING_URL;
+        $archiveUuid=$archiveScope ? \App\Services\Invoices\EdmArchiveSmokeFixture::UUID : null;
+        $archiveTrial=null;
         if (rtrim((string)config('app.url'),'/')===\App\Services\Invoices\EdmSandboxSmokeFixture::STAGING_URL && $settings?->revision) {
             $trials=DB::table('edm_sandbox_trials')->where('account_revision',$settings->revision)
                 ->select('uuid','issue_date','load_status','diagnostic','fault_hints','allocated_invoice_id','status_query','xml_query','pdf_query')
                 ->orderBy('created_at')->get();
+            if ($archiveScope) $archiveTrial=$trials->firstWhere('uuid',$archiveUuid);
             foreach ($trials as $trial) {
                 $details=\App\Services\Invoices\EdmStoredFault::read($trial->uuid,$settings);
                 if ($details) $faultDetails[$trial->uuid]=$details;
@@ -36,6 +41,7 @@ final class EdmSettingsController extends Controller
                 ->select('uuid','format','byte_count')->get()->groupBy('uuid');
         }
         return response()->view('admin.edm-settings', [
+            'archiveUuid'=>$archiveUuid,'archiveTrial'=>$archiveTrial,
             'sandboxTrials'=>$trials,'sandboxDocuments'=>$documents,'sandboxFaultDetails'=>$faultDetails,
             'lookup'=>$lookup,'lookupKind'=>$kind,
             'configured'=>$settings?->configured() ?? false,
@@ -48,9 +54,12 @@ final class EdmSettingsController extends Controller
 
     public function refreshArchiveSmoke(EdmTestClient $client): RedirectResponse
     {
-        try {$client->refreshArchiveSmokeDocuments();}
+        try {$result=$client->refreshArchiveSmokeDocuments();}
         catch(Throwable){return redirect()->route('admin.edm.edit')->withErrors(['edm'=>'e-Arşiv test belgeleri doğrulanamadı; yeniden fatura yüklenmedi.']);}
-        return redirect()->route('admin.edm.edit')->with('success','e-Arşiv test belgesi sorgulandı.');
+        if (($result['xml_query']??null)!=='matched'||($result['pdf_query']??null)!=='matched') {
+            return redirect()->route('admin.edm.edit')->withErrors(['edm'=>'e-Arşiv durumu eşleşti; XML veya PDF henüz doğrulanamadı. Yalnızca belge sorgusunu tekrarlayın; yeniden yükleme yapmayın.']);
+        }
+        return redirect()->route('admin.edm.edit')->with('success','e-Arşiv durumu, XML ve PDF eşleşti. Bu sonuç nihai mali gönderim onayı değildir.');
     }
 
     public function downloadSandboxDocument(string $uuid,string $format): Response
