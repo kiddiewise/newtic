@@ -766,6 +766,7 @@ final class EdmSubmissionJournalTest extends TestCase
         $this->assertStringNotContainsString('Synthetic Carrier',$row->metadata_ciphertext);
         $this->assertTrue(\App\Services\Invoices\EdmArchiveOrderMetadata::verified($order->fresh(),$account));
         $this->post(route('admin.invoices.create'),['orders'=>[$order->id]])->assertSessionHasErrors('invoice');
+        $this->post(route('admin.orders.invoice-preparation.store',['order'=>$order->id]),['shipping_rate'=>20])->assertRedirect()->assertSessionHasErrors('invoice');
         $this->assertDatabaseCount('invoice_preparations',0);
         $this->assertDatabaseCount('invoice_dispatch_requests',0);
         $order->forceFill(['street_address'=>'Changed address'])->save();
