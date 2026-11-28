@@ -1270,7 +1270,35 @@ final class EdmSubmissionJournalTest extends TestCase
         $dispatch=app(\App\Services\Invoices\InvoiceDispatch::class);
         try {$dispatch->enqueue($o->id,null,null,'auto');$this->fail('Historical order auto-selected');}catch(DomainException){}
         DB::table('order_status_changes')->insert(['order_id'=>$o->id,'from_status'=>'shipped','to_status'=>'completed','source'=>'admin','created_at'=>now()->addSecond()]);
+        $router=new \App\Services\Invoices\EdmOrderTypeRouter;
+        try {$dispatch->enqueue($o->id,null,null,'auto');$this->fail('Unclassified order auto-selected');}catch(DomainException){}
+        $o->forceFill(['invoice_type'=>'individual','billing_tckn'=>null])->save();
+        Http::preventStrayRequests();Http::fake();
+        $result=$router->inspect($o,$account->fresh(),new EdmTestClient);
+        $this->assertSame('archive_metadata_required',$result->route_state);
+        Http::assertNothingSent();
+        try {$dispatch->enqueue($o->id,null,null,'auto');$this->fail('Archive candidate auto-selected as e-invoice');}catch(DomainException){}
+        $f=\App\Services\Invoices\EdmSandboxSmokeFixture::class;
+        $o->forceFill(['invoice_type'=>'corporate','tax_number'=>$f::IDENTIFIER,'company_title'=>'Fixture','tax_office'=>'Esenler'])->save();
+        $this->assertNull($router::current($o,$account->fresh()));
+        Http::fake([EdmTestClient::ENDPOINT=>function($request)use($f){
+            $m=$request->header('SOAPAction')[0];
+            $body=match($m){
+                'LoginRequest'=>'<SESSION_ID>fixture-session</SESSION_ID>',
+                'LogoutRequest'=>'<REQUEST_RETURN><RETURN_CODE>0</RETURN_CODE></REQUEST_RETURN>',
+                'CheckUserRequest'=>'<USER><IDENTIFIER>'.$f::IDENTIFIER.'</IDENTIFIER><UNIT>PK</UNIT><ALIAS>'.$f::PK.'</ALIAS></USER>',
+                default=>throw new \RuntimeException('Unexpected SOAP operation'),
+            };
+            return Http::response($this->soap(substr($m,0,-7),$body));
+        }]);
+        $result=$router->inspect($o,$account->fresh(),new EdmTestClient);
+        $this->assertSame('einvoice_test_ready',$result->route_state);
+        $this->assertDatabaseHas('edm_order_type_decisions',['order_id'=>$o->id,'document_type'=>'einvoice']);
+        $o->forceFill(['tax_number'=>'1234567890'])->save();
+        try {$dispatch->enqueue($o->id,null,null,'auto');$this->fail('Changed identity auto-selected');}catch(DomainException){}
+        $o->forceFill(['tax_number'=>$f::IDENTIFIER])->save();
         $dispatch->enqueue($o->id,null,null,'auto');
+        Http::assertNotSent(fn($r)=>$r->hasHeader('SOAPAction','LoadInvoiceRequest')||$r->hasHeader('SOAPAction','SendInvoiceRequest'));
         $this->assertDatabaseHas('invoice_dispatch_requests',['order_id'=>$o->id,'source'=>'auto']);
         $this->post(route('admin.invoices.settings'),['auto_invoice'=>0])->assertRedirect();
         $this->assertFalse((bool)$account->fresh()->auto_invoice);
