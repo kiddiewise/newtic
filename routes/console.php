@@ -366,3 +366,17 @@ Artisan::command('edm:archive-smoke-final-status',function(){
     try {$r=app(\App\Services\Invoices\EdmTestClient::class)->refreshArchiveSmokeFinalStatus();$this->line(json_encode($r,JSON_THROW_ON_ERROR));return 0;}
     catch(\Throwable){$this->error('ARCHIVE_FINAL_STATUS_UNCONFIRMED');return 1;}
 })->purpose('Read separate existing synthetic archive final evidence, never send');
+
+Artisan::command('edm:order-acceptance {confirmation}',function(){
+    try {
+        $r=app(\App\Services\Invoices\EdmOrderAcceptance::class)->run((string)$this->argument('confirmation'),app(\App\Services\Invoices\EdmTestClient::class));
+        $this->line(json_encode($r,JSON_THROW_ON_ERROR));return 0;
+    } catch(\Throwable $e) {
+        $this->error($e instanceof \DomainException&&preg_match('/^ACCEPTANCE_[A-Z_]+$/D',$e->getMessage())?$e->getMessage():'ACCEPTANCE_UNCONFIRMED');return 1;
+    }
+})->purpose('One isolated synthetic order acceptance trial in the original EDM sandbox');
+
+Artisan::command('edm:order-acceptance-status',function(){
+    try {$this->line(json_encode(app(\App\Services\Invoices\EdmOrderAcceptance::class)->observe(app(\App\Services\Invoices\EdmTestClient::class)),JSON_THROW_ON_ERROR));return 0;}
+    catch(\Throwable){$this->error('ACCEPTANCE_STATUS_UNCONFIRMED');return 1;}
+})->purpose('Read existing synthetic order acceptance evidence without resubmitting');
