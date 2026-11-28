@@ -66,7 +66,7 @@ final class EdmInvoiceStatusParser
         };
     }
 
-    public function parse(DOMElement $reply,string $uuid,string $profile,?string $verifiedArchiveNumber=null): array
+    public function parse(DOMElement $reply,string $uuid,string $profile,?string $verifiedArchiveNumber=null,bool $postSendRead=false): array
     {
         if (!in_array($profile,['TEMELFATURA','TICARIFATURA','EARSIVFATURA'],true)) throw new EdmLookupFailure('STATUS_PROFILE_INVALID');
         $rows=$this->children($reply,'INVOICE_STATUS');
@@ -91,7 +91,7 @@ final class EdmInvoiceStatusParser
         $number=preg_match('/^[A-Z0-9]{3}[0-9]{13}$/D',$id) && $id!==UblSaleCandidate::EDM_SERIAL_SENTINEL ? $id : null;
         $status=$this->value($row,'STATUS',true);
         $portal=$this->portalState($status,$profile);
-        if ($archiveFlagConflict&&($number!==$verifiedArchiveNumber||$portal!=='draft'))
+        if ($archiveFlagConflict&&($number!==$verifiedArchiveNumber||($portal!=='draft'&&!$postSendRead)))
             throw new EdmLookupFailure('STATUS_ARCHIVE_CORROBORATION_MISMATCH');
         // Only bounded technical tokens, not descriptions or arbitrary SOAP fields.
         $token=preg_replace('/\s*-\s*/',' - ',trim($status));

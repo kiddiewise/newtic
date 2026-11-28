@@ -64,6 +64,41 @@ final class EdmSandboxDocuments
         return ['format'=>$format,'sha256'=>$digest,'bytes'=>strlen($bytes)];
     }
 
+    /** Called only after the PDF SOAP identity and exact current archive XML are validated. */
+    public static function storeArchivePdfRevision(string $revision,string $number,#[\SensitiveParameter] string $bytes): array
+    {
+        $uuid=EdmArchiveSmokeFixture::UUID;
+        if (!EdmStoreScope::sandboxOrders()||EdmStoreScope::website()!==EdmSandboxSmokeFixture::STAGING_URL
+            ||strlen($bytes)>2*1024*1024||!preg_match('/^%PDF-[12]\.[0-9]/D',$bytes)||!str_ends_with(rtrim($bytes),'%%EOF'))
+            throw new DomainException('ARCHIVE_PDF_REVISION_SCOPE');
+        $digest=hash('sha256',$bytes);
+        DB::transaction(function()use($uuid,$revision,$number,$bytes,$digest){
+            $account=\App\Models\EdmSetting::query()->whereKey(1)->lockForUpdate()->first();
+            $trial=DB::table('edm_sandbox_trials')->where('uuid',$uuid)->lockForUpdate()->first();
+            if (!$account||$account->revision!==$revision||$account->probe_status!=='ok'||!$trial
+                ||$trial->account_revision!==$revision||$trial->allocated_invoice_id!==$number
+                ||$trial->load_status!=='draft_acknowledged'||DB::table('edm_archive_final_trials')->where('uuid',$uuid)->exists()
+                ||!DB::table('edm_sandbox_documents')->where('uuid',$uuid)->where('format','xml')->where('invoice_id',$number)->where('account_revision',$revision)->exists())
+                throw new DomainException('ARCHIVE_PDF_REVISION_CONTEXT');
+            $existing=DB::table('edm_sandbox_documents')->where('uuid',$uuid)->where('format','pdf')->lockForUpdate()->first();
+            if ($existing) {
+                if ($existing->account_revision!==$revision||$existing->invoice_id!==$number) throw new DomainException('ARCHIVE_PDF_REVISION_IDENTITY');
+                $old=base64_decode(Crypt::decryptString($existing->ciphertext),true);
+                if (!is_string($old)||strlen($old)!==(int)$existing->byte_count||!hash_equals($existing->sha256,hash('sha256',$old)))
+                    throw new DomainException('ARCHIVE_PDF_REVISION_INTEGRITY');
+                if (hash_equals($existing->sha256,$digest)) return;
+                DB::table('edm_archive_pdf_revisions')->insertOrIgnore([
+                    'uuid'=>$uuid,'account_revision'=>$revision,'invoice_id'=>$number,'sha256'=>$existing->sha256,
+                    'byte_count'=>$existing->byte_count,'ciphertext'=>$existing->ciphertext,'archived_at'=>now()]);
+                DB::table('edm_sandbox_documents')->where('uuid',$uuid)->where('format','pdf')->update([
+                    'sha256'=>$digest,'byte_count'=>strlen($bytes),'ciphertext'=>Crypt::encryptString(base64_encode($bytes)),'created_at'=>now()]);
+            } else DB::table('edm_sandbox_documents')->insert(['uuid'=>$uuid,'format'=>'pdf','invoice_id'=>$number,
+                'account_revision'=>$revision,'sha256'=>$digest,'byte_count'=>strlen($bytes),
+                'ciphertext'=>Crypt::encryptString(base64_encode($bytes)),'created_at'=>now()]);
+        },3);
+        return ['format'=>'pdf','sha256'=>$digest,'bytes'=>strlen($bytes)];
+    }
+
     public static function download(string $uuid,string $format): array
     {
         if (rtrim((string)config('app.url'),'/')!==EdmSandboxSmokeFixture::STAGING_URL

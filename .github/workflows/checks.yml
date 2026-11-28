@@ -466,7 +466,7 @@ jobs:
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.NEWTIC_DEPLOY_ENABLED == 'true' && !contains(github.event.head_commit.message, '[package-only]')
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 12
     permissions:
       contents: read
       statuses: write
@@ -476,6 +476,7 @@ jobs:
           SSH_KEY: ${{ secrets.NEWTIC_SSH_PRIVATE_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.NEWTIC_SSH_KNOWN_HOSTS }}
           GH_TOKEN: ${{ github.token }}
+          FINAL_TEST: ${{ contains(github.event.head_commit.message, '[edm-archive-final]') }}
         run: |
           set -euo pipefail
           umask 077
@@ -489,6 +490,17 @@ jobs:
           if [[ -s ~/.ssh/newtic-evidence-key && -s ~/.ssh/known_hosts ]]; then
             timeout 180 ssh -p 65002 -i ~/.ssh/newtic-evidence-key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=15 u880685189@147.79.123.121 'cd "$HOME/domains/powderblue-dinosaur-538060.hostingersite.com/newtic" && php artisan edm:archive-smoke-documents --no-ansi' > "$RUNNER_TEMP/edm-readback.json" 2>/dev/null || true
             python3 -c 'import json,re,sys; d=json.load(open(sys.argv[1])); allowed={k:v for k,v in d.items() if k in ("status_query","xml_query","pdf_query","status_diagnostic","xml_diagnostic","pdf_diagnostic","portal_state","archive_report") and (v is None or isinstance(v,str) and re.fullmatch(r"[A-Za-z0-9_ :\-]{1,100}",v))}; print("EDM_READBACK_DIAGNOSTICS",json.dumps(allowed))' "$RUNNER_TEMP/edm-readback.json" 2>/dev/null || true
+          fi
+          # An explicit main merge marker authorizes only one final send for
+          # the existing fixed non-deliverable synthetic draft. All other runs are reads.
+          if [[ -s ~/.ssh/newtic-evidence-key && -s ~/.ssh/known_hosts ]]; then
+            if [[ "$FINAL_TEST" == "true" ]]; then
+              final_command='edm:archive-smoke-send SEND-ONE-SYNTHETIC-ARCHIVE-DRAFT'
+            else
+              final_command='edm:archive-smoke-final-status'
+            fi
+            timeout 240 ssh -p 65002 -i ~/.ssh/newtic-evidence-key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=15 u880685189@147.79.123.121 "cd \"\$HOME/domains/powderblue-dinosaur-538060.hostingersite.com/newtic\" && php artisan $final_command --no-ansi" > "$RUNNER_TEMP/edm-final.json" 2>/dev/null || true
+            python3 -c 'import json,re,sys; raw=open(sys.argv[1]).read().strip(); print("EDM_FINAL_TEST",raw) if re.fullmatch(r"ARCHIVE_[A-Z_]{1,80}",raw) else None; d=json.loads(raw); allowed={k:v for k,v in d.items() if k in ("send_state","diagnostic","portal_state","status_diagnostic","xml_diagnostic","pdf_diagnostic","archive_flag_conflict","signature_present","final_artifacts_matched","signature_verified","fiscal_success_confirmed","automatic_retry") and (v is None or isinstance(v,bool) or isinstance(v,str) and re.fullmatch(r"[A-Za-z0-9_ :\-]{1,100}",v))}; print("EDM_FINAL_TEST",json.dumps(allowed))' "$RUNNER_TEMP/edm-final.json" 2>/dev/null || true
           fi
           if [[ -s ~/.ssh/newtic-evidence-key && -s ~/.ssh/known_hosts ]] && timeout 90 ssh -p 65002 -i ~/.ssh/newtic-evidence-key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=15 u880685189@147.79.123.121 'cd "$HOME/domains/powderblue-dinosaur-538060.hostingersite.com/newtic" && php artisan edm:archive-trial-summary --no-ansi' > "$RUNNER_TEMP/edm-evidence.json" 2>/dev/null; then
             if summary=$(python3 -c 'import json,re,sys; d=json.load(open(sys.argv[1])); assert d["draft"] in ("no_trial","reserved_unknown","unconfirmed","draft_acknowledged"); assert d["status"] in ("matched","matched_via_xml","unconfirmed"); assert all(d[k] in ("matched","unconfirmed") for k in ("xml","pdf")); c=d.get("code"); assert c is None or re.fullmatch(r"EDM_[0-9]{1,6}",c); print("success" if d["draft"]=="draft_acknowledged" and d["status"]=="matched" and all(d[k]=="matched" for k in ("xml","pdf")) else "failure"); print("draft="+d["draft"]+"; status="+d["status"]+"; XML="+d["xml"]+"; PDF="+d["pdf"]+("; "+c if c else ""))' "$RUNNER_TEMP/edm-evidence.json" 2>/dev/null); then

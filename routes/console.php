@@ -337,3 +337,17 @@ Artisan::command('edm:archive-trial-summary',function(){
     ],JSON_THROW_ON_ERROR));
     return 0;
 })->purpose('Report redacted local archive trial evidence; no SOAP requests or mutation');
+
+Artisan::command('edm:archive-smoke-send {confirmation}',function(){
+    try {
+        $r=app(\App\Services\Invoices\EdmTestClient::class)->runArchiveSmokeFinalSend((string)$this->argument('confirmation'));
+        $this->line(json_encode($r,JSON_THROW_ON_ERROR));return 0;
+    } catch(\Throwable $e) {
+        $this->error($e instanceof \DomainException&&preg_match('/^ARCHIVE_[A-Z_]+$/D',$e->getMessage())?$e->getMessage():'ARCHIVE_FINAL_UNCONFIRMED');return 1;
+    }
+})->purpose('One authorized final SendInvoice test for the fixed synthetic archive draft only');
+
+Artisan::command('edm:archive-smoke-final-status',function(){
+    try {$r=app(\App\Services\Invoices\EdmTestClient::class)->refreshArchiveSmokeFinalStatus();$this->line(json_encode($r,JSON_THROW_ON_ERROR));return 0;}
+    catch(\Throwable){$this->error('ARCHIVE_FINAL_STATUS_UNCONFIRMED');return 1;}
+})->purpose('Read separate existing synthetic archive final evidence, never send');
