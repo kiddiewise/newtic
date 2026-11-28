@@ -46,7 +46,7 @@ final class EdmOrderSend
             throw new DomainException('ARCHIVE_SEND_RECIPIENT');
     }
 
-    public function submit(int $id,int $actor,EdmTestClient $client): string
+    public function submit(int $id,int $actor,EdmTestClient $client,?string $autoRevision=null): string
     {
         if (DB::transactionLevel()!==0) throw new DomainException('SEND_TRANSACTION');
         [$a,$attempt,$draft,$order]=EdmOrderDocuments::context($id);
@@ -55,6 +55,7 @@ final class EdmOrderSend
             throw new DomainException('ARCHIVE_FINAL_SEND_NOT_VERIFIED');
         if (!\App\Models\User::query()->whereKey($actor)->where('is_admin',true)->exists()) throw new DomainException('SEND_ADMIN_REQUIRED');
         if (!InvoiceDispatch::eligible()->whereKey($order->id)->exists()) throw new DomainException('SEND_ORDER_INELIGIBLE');
+        if ($autoRevision!==null) EdmArchiveFinalAutomation::assertClaim($order,$a,$id,$autoRevision);
         self::assertCurrentAmounts($order,$draft);
         if (DB::table('edm_order_send_requests')->where('attempt_id',$id)->exists()) throw new DomainException('SEND_ALREADY_RESERVED');
         if ($archive) {
@@ -68,7 +69,7 @@ final class EdmOrderSend
         if ($doc['status']!=='ok'||($doc['data']['signature_present']??false)) throw new DomainException('SEND_XML_NOT_VERIFIED');
         EdmOrderDocuments::assertAmounts($doc['data']['bytes'],$draft);
         if ($archive) self::assertArchiveRecipient($doc['data']['bytes']);
-        DB::transaction(function()use($id,$actor,$a,$attempt,$order,$draft,$archive){
+        DB::transaction(function()use($id,$actor,$a,$attempt,$order,$draft,$archive,$autoRevision){
             $account=EdmSetting::query()->whereKey(1)->lockForUpdate()->first();
             $locked=\App\Models\Order::query()->lockForUpdate()->findOrFail($order->id);
             self::assertCurrentAmounts($locked,$draft);
@@ -78,10 +79,11 @@ final class EdmOrderSend
                 !InvoiceDispatch::eligible()->whereKey($order->id)->exists()||DB::table('edm_order_send_requests')->where('attempt_id',$id)->exists()) throw new DomainException('SEND_RESERVATION_CONFLICT');
             if ($archive&&(!self::archiveReady($account)||!EdmArchiveOrderMetadata::verified($locked,$account)))
                 throw new DomainException('ARCHIVE_SEND_CONTEXT_CHANGED');
+            if ($autoRevision!==null) EdmArchiveFinalAutomation::assertClaim($locked,$account,$id,$autoRevision);
             // Revoke draft sharing before any final transport.
             if ($archive) DB::table('edm_test_document_shares')->where('attempt_id',$id)->whereNull('revoked_at')->update(['revoked_at'=>now()]);
             DB::table('edm_order_send_requests')->insert(['attempt_id'=>$id,'requested_by'=>$actor,'account_revision'=>$a->revision,
-                'invoice_id'=>$row->observed_invoice_number,'state'=>'outcome_unknown','created_at'=>now(),'updated_at'=>now()]);
+                'invoice_id'=>$row->observed_invoice_number,'automation_revision'=>$autoRevision,'state'=>'outcome_unknown','created_at'=>now(),'updated_at'=>now()]);
         },3);
         $result=$client->sendReservedOrderDraft($attempt,$a);
         $state=$result['status']==='ok'?'accepted_for_processing':'unconfirmed';
