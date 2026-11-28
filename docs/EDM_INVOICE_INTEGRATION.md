@@ -187,3 +187,8 @@ The CI audit retrieved the actual test WSDL successfully: INTERNETSALESDETAILS i
 ## v1.0.62 — local archive preparation correction
 
 Explicit replacement after fresh preflight permits corrected local metadata on the same EDM account revision and store domain, only if no invoice preparation or dispatch exists. Existing row is checked for concurrent replacement under the order/account lock. Encrypted previous row is retained in append-only history; no gap in e-Invoice blocking. Admin list differentiates matching local source data from stale/unknown, allows explicit reconfirmation, but does not claim provider freshness or fiscal acceptance. No provider load/send, no cancellation or refund, no live operation.
+
+
+## v1.0.63 — order-specific local archive candidate
+
+Admin-only POST produces a private unsigned UBL archive candidate using the current verified encrypted metadata, order snapshot, recorded seller identifier and explicitly entered seller party details. It rechecks store/account, payment eligibility and existing invoice operations under locks. No persistent fiscal UUID or number, provider operation, signature or customer delivery. XML carries NOT_FOR_SUBMISSION. Candidate preview is not a replacement for actual provider acceptance or an official fiscal invoice. Non-test orders are blocked.
