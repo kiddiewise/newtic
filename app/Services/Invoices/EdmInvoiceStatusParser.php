@@ -66,7 +66,7 @@ final class EdmInvoiceStatusParser
         };
     }
 
-    public function parse(DOMElement $reply,string $uuid,string $profile): array
+    public function parse(DOMElement $reply,string $uuid,string $profile,?string $verifiedArchiveNumber=null): array
     {
         if (!in_array($profile,['TEMELFATURA','TICARIFATURA','EARSIVFATURA'],true)) throw new EdmLookupFailure('STATUS_PROFILE_INVALID');
         $rows=$this->children($reply,'INVOICE_STATUS');
@@ -77,8 +77,13 @@ final class EdmInvoiceStatusParser
         $headers=$this->children($row,'HEADER');
         if (count($headers)!==1) throw new EdmLookupFailure('STATUS_HEADER_COUNT');
         $archive=$this->value($headers[0],'EARCHIVE',true);
-        if (!in_array($archive,['true','false','1','0'],true)
-            || in_array($archive,['true','1'],true)!==($profile==='EARSIVFATURA')) throw new EdmLookupFailure('STATUS_ARCHIVE_MISMATCH');
+        $flagMatches=in_array($archive,['true','false','1','0'],true)
+            && in_array($archive,['true','1'],true)===($profile==='EARSIVFATURA');
+        // A corroboration is allowed only in the sandbox readback path, for
+        // an explicitly false archive flag and an independently matched UBL.
+        $archiveFlagConflict=!$flagMatches&&$profile==='EARSIVFATURA'
+            &&in_array($archive,['false','0'],true)&&$verifiedArchiveNumber!==null;
+        if (!$flagMatches&&!$archiveFlagConflict) throw new EdmLookupFailure('STATUS_ARCHIVE_MISMATCH');
         $reportedProfile=$this->value($headers[0],'PROFILEID');
         if ($reportedProfile!==null && strtoupper($reportedProfile)!==$profile) throw new EdmLookupFailure('STATUS_PROFILE_MISMATCH');
         $id=$row->getAttribute('ID');
@@ -86,6 +91,8 @@ final class EdmInvoiceStatusParser
         $number=preg_match('/^[A-Z0-9]{3}[0-9]{13}$/D',$id) && $id!==UblSaleCandidate::EDM_SERIAL_SENTINEL ? $id : null;
         $status=$this->value($row,'STATUS',true);
         $portal=$this->portalState($status,$profile);
+        if ($archiveFlagConflict&&($number!==$verifiedArchiveNumber||$portal!=='draft'))
+            throw new EdmLookupFailure('STATUS_ARCHIVE_CORROBORATION_MISMATCH');
         // Only bounded technical tokens, not descriptions or arbitrary SOAP fields.
         $token=preg_replace('/\s*-\s*/',' - ',trim($status));
         $token=is_string($token)&&strlen($token)<=64&&preg_match('/^[A-Z][A-Z0-9_]*(?: - [A-Z0-9_]+)*$/D',$token)?$token:null;
@@ -120,6 +127,7 @@ final class EdmInvoiceStatusParser
             'gib'=>EdmInvoiceOutcome::classify('gib',$gib??''),
             'commercial_response'=>$commercial,
             'archive_report'=>$archiveReport,
+            'archive_flag_conflict'=>$archiveFlagConflict,
             'archive_cancel_report'=>$archiveCancelReport,
             'automatic_retry'=>false,
             'fiscal_success_confirmed'=>false,
