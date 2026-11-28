@@ -59,7 +59,7 @@ final class EdmArchiveOrderLoad
             throw new DomainException('ARCHIVE_ORDER_METADATA_UNVERIFIED');
         if ($autoRevision!==null) EdmArchiveAutomation::assertClaim($order,$a,$autoRevision,$autoDigest??'');
         $meta=json_decode(Crypt::decryptString($row->metadata_ciphertext),true,512,JSON_THROW_ON_ERROR);
-        if (($meta['seller_id']??null)!==EdmSandboxSmokeFixture::IDENTIFIER||!is_bool($meta['synthetic_anonymous']??null)||($autoRevision!==null&&!$meta['synthetic_anonymous']))
+        if (($meta['seller_id']??null)!==EdmSandboxSmokeFixture::IDENTIFIER||!is_bool($meta['synthetic_anonymous']??null))
             throw new DomainException('ARCHIVE_ORDER_TEST_IDENTITY');
         $p=(new EdmOrderArchivePreflight)->inspect($order,$a,$client,$meta['seller_id'],$meta['synthetic_anonymous'],$meta+['confirm_metadata'=>true]);
         if ($p['type']!==$row->buyer_classification||!$p['internet_details_prepared']||$p['checks']['amounts']!=='ok'
