@@ -20,7 +20,7 @@ final class EdmOrderTypeRouter
 
     private static function scope(Order $order,EdmSetting $account): bool
     {
-        return EdmStoreScope::sandboxOrders()&&EdmStoreScope::website()===EdmSandboxSmokeFixture::STAGING_URL
+        return EdmMerchantProfile::scope($account)
             &&$order->is_test&&$account->configured()&&$account->revision&&$account->probe_status==='ok';
     }
 
@@ -48,7 +48,7 @@ final class EdmOrderTypeRouter
             $result=$client->taxpayer($account->username,$account->password,$id);
             $type=EdmOrderArchivePreflight::documentType($result);
             $route=match($type) {
-                'einvoice'=>($id===EdmSandboxSmokeFixture::IDENTIFIER
+                'einvoice'=>(EdmMerchantProfile::legacy()&&EdmMerchantProfile::current($account)===null&&$id===EdmSandboxSmokeFixture::IDENTIFIER
                     &&in_array(EdmSandboxSmokeFixture::PK,$result['data']['aliases'],true))
                     ||(($route=EdmEinvoiceOrderRoute::current($order,$account))!==null&&$route['buyer']['identifier']===$id&&in_array($route['alias'],$result['data']['aliases'],true))
                     ?'einvoice_test_ready':'einvoice_route_unverified',

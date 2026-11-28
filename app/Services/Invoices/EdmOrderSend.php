@@ -13,6 +13,7 @@ final class EdmOrderSend
     public static function archiveReady(?EdmSetting $account): bool
     {
         if (!EdmArchiveOrderLoad::ready($account)) return false;
+        if (EdmMerchantProfile::current($account)!==null) return true; // explicit per-order verified test send only
         $row=DB::table('edm_archive_final_trials')->where('uuid',EdmArchiveSmokeFixture::UUID)
             ->where('account_revision',$account->revision)->where('send_state','accepted_for_processing')
             ->where('portal_state','send_succeeded')->first();

@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Crypt;
 final class EdmEinvoiceOrderRoute
 {
     private static function scope(Order $order,EdmSetting $a): bool {
-        return EdmStoreScope::website()===EdmSandboxSmokeFixture::STAGING_URL
+        return EdmMerchantProfile::scope($a)
             &&InvoiceDispatch::ready($a)&&$order->is_test;
     }
     private static function source(Order $o,EdmSetting $a): string {
@@ -57,7 +57,8 @@ final class EdmEinvoiceOrderRoute
             $buyer+=['last_name'=>array_pop($names),'first_name'=>implode(' ',$names)];
         }
         foreach ($buyer as $v) if (!is_string($v)||trim($v)==='') throw new DomainException('EINVOICE_ROUTE_DETAILS');
-        $json=json_encode(['buyer'=>$buyer,'alias'=>$alias],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
+        $merchant=EdmMerchantProfile::current($a);
+        $json=json_encode(['buyer'=>$buyer,'alias'=>$alias]+($merchant?['merchant'=>$merchant]:[]),JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
         DB::transaction(function()use($o,$a,$source,$actor,$json){
             $current=EdmSetting::query()->whereKey(1)->lockForUpdate()->firstOrFail();
             $locked=Order::query()->lockForUpdate()->findOrFail($o->id);
@@ -86,9 +87,9 @@ final class EdmEinvoiceOrderRoute
         return self::decode($row);
     }
     public static function assertFresh(Order $o,EdmSetting $a,array $route,EdmTestClient $client): void {
-        if (self::current($o,$a)!==$route) throw new DomainException('EINVOICE_ROUTE_CHANGED');
+        if (self::current($o,$a)!==$route||($route['merchant']??null)!==EdmMerchantProfile::current($a)) throw new DomainException('EINVOICE_ROUTE_CHANGED');
         $f=EdmSandboxSmokeFixture::class;
-        $p=(new EdmRoutingPreview($client))->inspect($a,$f::IDENTIFIER,$route['buyer']['identifier'],$f::GB,$route['alias'],$f::SERIES,(int)now('Europe/Istanbul')->format('Y'));
+        $p=(new EdmRoutingPreview($client))->inspect($a,$route['merchant']['seller']['identifier']??$f::IDENTIFIER,$route['buyer']['identifier'],$route['merchant']['gb']??$f::GB,$route['alias'],$route['merchant']['einvoice_series']??$f::SERIES,(int)now('Europe/Istanbul')->format('Y'));
         foreach (['company','sender_alias','series','recipient','recipient_alias'] as $key)
             if (($p['checks'][$key]??null)!==true) throw new DomainException('EINVOICE_ROUTE_UNVERIFIED');
         if ($p['unverified_records']!==0||!is_int($p['unreadable_series'])||$p['unreadable_series']>1)

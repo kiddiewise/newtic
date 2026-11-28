@@ -20,19 +20,25 @@ final class EdmOrderDocuments
         $attempt=EdmSubmissionAttempt::query()->findOrFail($id);
         $draft=InvoicePreparation::query()->findOrFail($attempt->invoice_preparation_id);
         $order=Order::query()->findOrFail($draft->order_id);
-        if (!InvoiceDispatch::staging()||!$a?->configured()||$a->probe_status!=='ok'||$a->revision!==$attempt->account_revision||
+        if (!EdmMerchantProfile::scope($a)||!$a?->configured()||$a->probe_status!=='ok'||$a->revision!==$attempt->account_revision||
             !$order->is_test||$attempt->uuid!==$draft->uuid||!in_array($attempt->profile,[EdmSandboxSmokeFixture::PROFILE,'EARSIVFATURA'],true)||
             $attempt->last_load_result!=='draft_acknowledged'||$attempt->last_lookup_state==='identity_conflict'||
             !preg_match('/^[A-Z0-9]{3}[0-9]{13}$/D',$attempt->observed_invoice_number??'')) throw new DomainException('ORDER_DOCUMENT_SCOPE');
         if ($attempt->profile==='EARSIVFATURA') {
             $archive=DB::table('edm_archive_order_loads')->where('attempt_id',$id)->where('order_id',$order->id)
                 ->where('account_revision',$a->revision)->where('state','draft_acknowledged')->first();
-            if (!EdmStoreScope::sandboxOrders()||EdmStoreScope::website()!==EdmSandboxSmokeFixture::STAGING_URL
+            if (!EdmMerchantProfile::scope($a)
                 ||!in_array($attempt->state,['outcome_unknown','provider_record_found'],true)
                 ||!$archive||!str_starts_with($attempt->observed_invoice_number,$archive->series.substr($archive->issue_date,0,4)))
                 throw new DomainException('ORDER_ARCHIVE_DOCUMENT_SCOPE');
-        } elseif ($attempt->state!=='provider_record_found'||!preg_match('/^A01[0-9]{13}$/D',$attempt->observed_invoice_number))
-            throw new DomainException('ORDER_DOCUMENT_SCOPE');
+        } else {
+            $route=EdmEinvoiceOrderRoute::reserved($attempt,$a);
+            $merchant=EdmMerchantProfile::current($a);
+            $series=$route['merchant']['einvoice_series']??EdmSandboxSmokeFixture::SERIES;
+            if (($merchant&&($route['merchant']??null)!==$merchant)||$attempt->state!=='provider_record_found'
+                ||!preg_match('/^'.preg_quote($series,'/').'[0-9]{13}$/D',$attempt->observed_invoice_number))
+                throw new DomainException('ORDER_DOCUMENT_SCOPE');
+        }
         return [$a,$attempt,$draft,$order];
     }
 

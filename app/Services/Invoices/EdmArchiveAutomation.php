@@ -16,7 +16,7 @@ final class EdmArchiveAutomation
     {
         DB::transaction(function()use($actor,$enabled,$seller,$finalEnabled,$identifiedEnabled){
             $a=EdmSetting::query()->whereKey(1)->lockForUpdate()->first();
-            if (!EdmStoreScope::sandboxOrders()||EdmStoreScope::website()!==EdmSandboxSmokeFixture::STAGING_URL
+            if (!EdmMerchantProfile::scope($a)
                 ||!$a?->configured()||!$a->revision||$a->probe_status!=='ok'
                 ||!User::query()->whereKey($actor)->where('is_admin',true)->exists()) throw new DomainException('ARCHIVE_AUTO_SCOPE');
             $current=DB::table('edm_archive_automation_settings')->where('id',1)->lockForUpdate()->first();
@@ -25,6 +25,7 @@ final class EdmArchiveAutomation
                     'enabled'=>false,'final_enabled'=>false,'identified_enabled'=>false,'configuration_revision'=>(string)Str::uuid(),'enabled_at'=>null,'updated_at'=>now()]);
                 return;
             }
+            if (EdmMerchantProfile::current($a)!==null&&!EdmMerchantProfile::proven($a,'EARSIVFATURA')) throw new DomainException('MERCHANT_AUTO_REQUIRES_ACCEPTANCE');
             if ($finalEnabled&&!EdmOrderSend::archiveReady($a)) throw new DomainException('ARCHIVE_AUTO_FINAL_NOT_READY');
             $safe=[];
             foreach (['address'=>1000,'district'=>255,'city'=>255,'tax_office'=>255] as $field=>$max) {
@@ -44,6 +45,7 @@ final class EdmArchiveAutomation
     public static function configuration(?EdmSetting $a): ?object
     {
         if (!EdmArchiveOrderLoad::ready($a)) return null;
+        if (EdmMerchantProfile::current($a)!==null&&!EdmMerchantProfile::proven($a,'EARSIVFATURA')) return null;
         $config=DB::table('edm_archive_automation_settings')->where('id',1)->where('account_revision',$a->revision)->where('enabled',true)->first();
         return $config&&$config->enabled_at&&User::query()->whereKey($config->configured_by)->where('is_admin',true)->exists()?$config:null;
     }
