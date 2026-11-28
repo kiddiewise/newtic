@@ -95,8 +95,24 @@ final class EdmOrderDocuments
                     $row->observed_invoice_number!==$attempt->observed_invoice_number) throw new DomainException('ORDER_DOCUMENT_ACCOUNT_CHANGED');
                 if ($state==='matched') {
                     if (!is_string($bytes)||$bytes===''||strlen($bytes)>2*1024*1024) throw new DomainException('ORDER_DOCUMENT_SIZE');
+                    $digest=hash('sha256',$bytes);
+                    $old=DB::table('edm_order_documents')->where('attempt_id',$id)->where('format',$format)->lockForUpdate()->first();
+                    if ($old && !hash_equals($old->sha256,$digest)) {
+                        if ($old->account_revision!==$a->revision||$old->invoice_id!==$row->observed_invoice_number)
+                            throw new DomainException('ORDER_DOCUMENT_REVISION_IDENTITY');
+                        $previous=base64_decode(Crypt::decryptString($old->ciphertext),true);
+                        if (!is_string($previous)||strlen($previous)!==(int)$old->byte_count||!hash_equals($old->sha256,hash('sha256',$previous)))
+                            throw new DomainException('ORDER_DOCUMENT_REVISION_INTEGRITY');
+                        // Never replace a signed XML with an unsigned one.
+                        if ($format==='xml'&&$old->signature_present&&!$signed) throw new DomainException('ORDER_DOCUMENT_SIGNATURE_REGRESSION');
+                        DB::table('edm_order_document_revisions')->insertOrIgnore([
+                            'attempt_id'=>$id,'format'=>$format,'account_revision'=>$a->revision,'invoice_id'=>$old->invoice_id,
+                            'sha256'=>$old->sha256,'byte_count'=>$old->byte_count,'signature_present'=>$old->signature_present,
+                            'ciphertext'=>$old->ciphertext,'archived_at'=>now(),
+                        ]);
+                    }
                     DB::table('edm_order_documents')->updateOrInsert(['attempt_id'=>$id,'format'=>$format],[
-                        'account_revision'=>$a->revision,'invoice_id'=>$row->observed_invoice_number,'sha256'=>hash('sha256',$bytes),
+                        'account_revision'=>$a->revision,'invoice_id'=>$row->observed_invoice_number,'sha256'=>$digest,
                         'byte_count'=>strlen($bytes),'signature_present'=>$signed,'ciphertext'=>Crypt::encryptString(base64_encode($bytes)),'created_at'=>now()]);
                 }
                 DB::table('edm_order_document_checks')->updateOrInsert(['attempt_id'=>$id,'format'=>$format],[
