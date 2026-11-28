@@ -871,13 +871,18 @@ final class EdmTestClient
         $xml=EdmOrderDocuments::download($attemptId,'xml');
         EdmOrderDocuments::download($attemptId,'pdf');
         EdmOrderDocuments::assertAmounts($xml['bytes'],$draft);
-        return $this->lookupInvoiceStatus($account->username,$account->password,$attempt->uuid,'EARSIVFATURA',$attempt->observed_invoice_number);
+        $postSend=\Illuminate\Support\Facades\DB::table('edm_order_send_requests')->where('attempt_id',$attemptId)
+            ->where('account_revision',$account->revision)->where('invoice_id',$attempt->observed_invoice_number)
+            ->whereIn('state',['transport_started','accepted_for_processing','unconfirmed'])->exists();
+        return $this->lookupInvoiceStatus($account->username,$account->password,$attempt->uuid,'EARSIVFATURA',$attempt->observed_invoice_number,$postSend);
     }
 
     public function sendReservedOrderDraft(\App\Models\EdmSubmissionAttempt $attempt,\App\Models\EdmSetting $account): array
     {
-        [$current,$row]=EdmOrderDocuments::context($attempt->id);
-        if ($attempt->profile!==EdmSandboxSmokeFixture::PROFILE||$current->revision!==$account->revision||$row->observed_invoice_number!==$attempt->observed_invoice_number||
+        [$current,$row,$draft,$order]=EdmOrderDocuments::context($attempt->id);
+        $archive=$attempt->profile==='EARSIVFATURA';
+        if (($archive&&(!EdmOrderSend::archiveReady($current)||!EdmArchiveOrderMetadata::verified($order,$current)))
+            ||(!$archive&&$attempt->profile!==EdmSandboxSmokeFixture::PROFILE)||$current->revision!==$account->revision||$row->observed_invoice_number!==$attempt->observed_invoice_number||
             !\Illuminate\Support\Facades\DB::table('edm_order_send_requests')->where('attempt_id',$attempt->id)
                 ->where('account_revision',$account->revision)->where('invoice_id',$attempt->observed_invoice_number)->where('state','outcome_unknown')->exists()) throw new \DomainException('SEND_NOT_RESERVED');
         $f=EdmSandboxSmokeFixture::class;
@@ -886,10 +891,20 @@ final class EdmTestClient
         $claimed=\Illuminate\Support\Facades\DB::table('edm_order_send_requests')->where('attempt_id',$attempt->id)
             ->where('state','outcome_unknown')->update(['state'=>'transport_started','updated_at'=>now()]);
         if ($claimed!==1) throw new \DomainException('SEND_ALREADY_STARTED');
-        return $this->read($account->username,$account->password,function($session)use($attempt,$account,$f){
+        return $this->read($account->username,$account->password,function($session)use($attempt,$account,$f,$archive){
+            if ($archive) {
+                [$current,$row,$draft,$order]=EdmOrderDocuments::context($attempt->id);
+                if (!EdmOrderSend::archiveReady($current)||!EdmArchiveOrderMetadata::verified($order,$current)
+                    ||$current->revision!==$account->revision||!InvoiceDispatch::eligible()->whereKey($order->id)->exists())
+                    throw new EdmLookupFailure('ARCHIVE_SEND_CONTEXT_CHANGED');
+                $xml=EdmOrderDocuments::download($attempt->id,'xml');
+                EdmOrderDocuments::assertAmounts($xml['bytes'],$draft);
+                EdmOrderSend::assertArchiveRecipient($xml['bytes']);
+            }
             if (!\App\Models\EdmSetting::query()->whereKey(1)->where('revision',$account->revision)->where('probe_status','ok')->exists()) throw new EdmLookupFailure('ORDER_ACCOUNT_CHANGED');
             $reply=$this->call('SendInvoice',$session,[
-                'SENDER'=>['vkn'=>$f::IDENTIFIER,'alias'=>$f::GB],'RECEIVER'=>['vkn'=>$f::IDENTIFIER,'alias'=>$f::PK],
+                'SENDER'=>['vkn'=>$f::IDENTIFIER,'alias'=>$f::GB],
+                'RECEIVER'=>$archive?['vkn'=>'11111111111','alias'=>EdmArchiveSmokeFixture::EMAIL]:['vkn'=>$f::IDENTIFIER,'alias'=>$f::PK],
                 'INVOICE'=>['UUID'=>$attempt->uuid,'ID'=>$attempt->observed_invoice_number]]);
             if ($this->value($reply,'RETURN_CODE')!=='0') throw new EdmLookupFailure('SEND_RETURN_FAILED');
             $matches=[];
