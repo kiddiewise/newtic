@@ -110,9 +110,13 @@ final class EdmOrderAcceptance
         $checks=$attempt?DB::table('edm_order_document_checks')->where('attempt_id',$attempt->id)->where('account_revision',$a->revision)->pluck('state','format'):collect();
         $signed=$attempt&&DB::table('edm_order_documents')->where('attempt_id',$attempt->id)->where('account_revision',$a->revision)->where('format','xml')->where('signature_present',true)->exists();
         $send=$attempt?DB::table('edm_order_send_requests')->where('attempt_id',$attempt->id)->where('account_revision',$a->revision)->first():null;
+        $verification=['state'=>'unsigned','signature_verified'=>false];
+        if ($signed&&($checks['xml']??null)==='matched') {
+            try {$verification=(new EdmSignatureVerifier)->verify(EdmOrderDocuments::download($attempt->id,'xml')['bytes']);}catch(\Throwable){$verification=['state'=>'unconfirmed','signature_verified'=>false];}
+        }
         return ['state'=>$trial->state,'diagnostic'=>$trial->diagnostic,'load'=>$attempt?->last_load_result??'not_started',
             'send'=>$send?->state??'not_started','portal'=>$attempt?->last_portal_state??'unknown',
             'xml'=>$checks['xml']??'unconfirmed','pdf'=>$checks['pdf']??'unconfirmed','signature_present'=>(bool)$signed,
-            'signature_verified'=>false,'fiscal_success_confirmed'=>false,'automatic_retry'=>false];
+            'signature_verified'=>$verification['signature_verified'],'signature_check_state'=>$verification['state'],'fiscal_success_confirmed'=>false,'automatic_retry'=>false];
     }
 }
