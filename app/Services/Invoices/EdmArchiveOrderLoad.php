@@ -44,7 +44,7 @@ final class EdmArchiveOrderLoad
             'RECEIVER'=>['vkn'=>'11111111111','alias'=>$email],'GENERATEINVOICEIDONLOAD'=>'true'];
     }
 
-    public function submit(int $orderId,int $actor,array $sellerDetails,EdmTestClient $client): array
+    public function submit(int $orderId,int $actor,array $sellerDetails,EdmTestClient $client,?string $autoRevision=null,?string $autoDigest=null): array
     {
         if (DB::transactionLevel()!==0) throw new DomainException('ARCHIVE_ORDER_TRANSACTION');
         $a=EdmSetting::query()->find(1);
@@ -56,6 +56,7 @@ final class EdmArchiveOrderLoad
             ||DB::table('invoice_preparations')->where('order_id',$orderId)->exists()
             ||DB::table('invoice_dispatch_requests')->where('order_id',$orderId)->exists())
             throw new DomainException('ARCHIVE_ORDER_METADATA_UNVERIFIED');
+        if ($autoRevision!==null) EdmArchiveAutomation::assertClaim($order,$a,$autoRevision,$autoDigest??'');
         $meta=json_decode(Crypt::decryptString($row->metadata_ciphertext),true,512,JSON_THROW_ON_ERROR);
         if (($meta['seller_id']??null)!==EdmSandboxSmokeFixture::IDENTIFIER||($meta['synthetic_anonymous']??null)!==true)
             throw new DomainException('ARCHIVE_ORDER_TEST_IDENTITY');
@@ -70,7 +71,7 @@ final class EdmArchiveOrderLoad
             throw new DomainException('ARCHIVE_ORDER_ROUTE');
         $sellerDetails['name']=$company['data']['title'];
         $r=(new EdmArchiveOrderCandidate)->reserve($orderId,$sellerDetails,[
-            'revision'=>$a->revision,'metadata_digest'=>hash('sha256',$row->metadata_ciphertext),'series'=>$row->series,'actor'=>$actor,
+            'revision'=>$a->revision,'metadata_digest'=>hash('sha256',$row->metadata_ciphertext),'series'=>$row->series,'actor'=>$actor,'automation_revision'=>$autoRevision,
         ]);
         return $client->loadReservedArchiveOrder($r['attempt_id']);
     }
@@ -92,6 +93,7 @@ final class EdmArchiveOrderLoad
                 ||$attempt->profile!=='EARSIVFATURA'||$attempt->account_revision!==$a->revision
                 ||$attempt->uuid!==$draft->uuid||$draft->order_id!==$order->id||$attempt->last_load_result!==null)
                 throw new DomainException('ARCHIVE_ORDER_TRANSPORT_CHANGED');
+            if ($row->automation_revision!==null) EdmArchiveAutomation::assertClaim($order,$a,$row->automation_revision,$row->metadata_digest);
             $json=Crypt::decryptString($row->payload_ciphertext);
             if (!hash_equals($attempt->payload_sha256,hash('sha256',$json))) throw new DomainException('ARCHIVE_ORDER_PAYLOAD_DIGEST');
             $fields=json_decode($json,true,512,JSON_THROW_ON_ERROR);
