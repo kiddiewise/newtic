@@ -158,6 +158,23 @@ final class EdmSubmissionJournalTest extends TestCase
         $this->get(route('admin.edm.edit'))->assertOk()->assertDontSee('NEWTIC e-Arşiv test takibi')->assertDontSee($f::UUID);
     }
 
+    public function test_archive_trial_summary_is_redacted_and_read_only(): void
+    {
+        $f=\App\Services\Invoices\EdmArchiveSmokeFixture::class;
+        config(['app.url'=>\App\Services\Invoices\EdmSandboxSmokeFixture::STAGING_URL,'newtic.checkout_test_mode'=>true]);
+        $account=$this->account();
+        Http::preventStrayRequests();Http::fake();
+        $this->artisan('edm:archive-trial-summary')->expectsOutput('{"draft":"no_trial","status":"unconfirmed","xml":"unconfirmed","pdf":"unconfirmed","code":null}')->assertExitCode(0);
+        DB::table('edm_sandbox_trials')->insert(['uuid'=>$f::UUID,'account_revision'=>$account->revision,'issue_date'=>'2026-11-28',
+            'xml_sha256'=>str_repeat('a',64),'request_sha256'=>str_repeat('b',64),'series_warnings'=>0,'recipient_warnings'=>0,
+            'load_status'=>'unconfirmed','diagnostic'=>'Lookup: EDM_11062','created_at'=>now(),'updated_at'=>now()]);
+        $this->artisan('edm:archive-trial-summary')->expectsOutput('{"draft":"unconfirmed","status":"unconfirmed","xml":"unconfirmed","pdf":"unconfirmed","code":"EDM_11062"}')->assertExitCode(0);
+        $this->assertDatabaseCount('edm_sandbox_trials',1);
+        Http::assertNothingSent();
+        config(['app.url'=>'https://other.example.test']);
+        $this->artisan('edm:archive-trial-summary')->assertExitCode(1);
+    }
+
     public function test_archive_readback_matches_identity_money_and_admin_only_artifacts(): void
     {
         $f=\App\Services\Invoices\EdmArchiveSmokeFixture::class;
