@@ -308,12 +308,12 @@ final class EdmSubmissionJournalTest extends TestCase
         $draftXml=str_replace(\App\Services\Invoices\UblSaleCandidate::EDM_SERIAL_SENTINEL,$number,$c['xml']);
         $finalXml=str_replace('</Invoice>','<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"/></Invoice>',$draftXml);
         $this->assertNotSame($draftXml,$finalXml);
-        $sent=false;
+        $sent=false;$signedAvailable=false;
         DB::table('edm_sandbox_trials')->insert(['uuid'=>$f::UUID,'account_revision'=>$a->revision,'issue_date'=>'2026-11-28',
             'xml_sha256'=>$c['xml_sha256'],'request_sha256'=>$c['request_sha256'],'series_warnings'=>0,'recipient_warnings'=>0,
             'load_status'=>'draft_acknowledged','allocated_invoice_id'=>$number,'created_at'=>now(),'updated_at'=>now()]);
         Http::preventStrayRequests();
-        Http::fake([EdmTestClient::ENDPOINT=>function($request)use($f,$seller,$number,$draftXml,$finalXml,&$sent){
+        Http::fake([EdmTestClient::ENDPOINT=>function($request)use($f,$seller,$number,$draftXml,$finalXml,&$sent,&$signedAvailable){
             $method=$request->header('SOAPAction')[0];
             if ($method==='SendInvoiceRequest') {
                 $this->assertFalse($sent);
@@ -328,7 +328,7 @@ final class EdmSubmissionJournalTest extends TestCase
                 'LoginRequest'=>'<SESSION_ID>fixture-session</SESSION_ID>',
                 'LogoutRequest'=>'<REQUEST_RETURN><RETURN_CODE>0</RETURN_CODE></REQUEST_RETURN>',
                 'GetInvoiceStatusRequest'=>'<INVOICE_STATUS UUID="'.$f::UUID.'" ID="'.$number.'"><HEADER><EARCHIVE>false</EARCHIVE><PROFILEID>EARSIVFATURA</PROFILEID></HEADER><STATUS>'.($sent?'SEND - SUCCEED':'LOAD - SUCCEED').'</STATUS><DIRECTION>OUT</DIRECTION></INVOICE_STATUS>',
-                'GetInvoiceRequest'=>'<INVOICE UUID="'.$f::UUID.'" ID="'.$number.'"><HEADER><SENDER>'.$seller::IDENTIFIER.'</SENDER><RECEIVER>11111111111</RECEIVER><PROFILEID>EARSIVFATURA</PROFILEID></HEADER><CONTENT>'.base64_encode(str_contains($request->body(),'<INVOICE_CONTENT_TYPE>XML</INVOICE_CONTENT_TYPE>')?($sent&&str_contains($request->body(),'<ISARCHIVED>true</ISARCHIVED>')?$finalXml:$draftXml):"%PDF-1.4\n".($sent?'final':'draft')."\n%%EOF\n").'</CONTENT></INVOICE>',
+                'GetInvoiceRequest'=>'<INVOICE UUID="'.$f::UUID.'" ID="'.$number.'"><HEADER><SENDER>'.$seller::IDENTIFIER.'</SENDER><RECEIVER>11111111111</RECEIVER><PROFILEID>EARSIVFATURA</PROFILEID></HEADER><CONTENT>'.base64_encode(str_contains($request->body(),'<INVOICE_CONTENT_TYPE>XML</INVOICE_CONTENT_TYPE>')?($sent&&$signedAvailable&&str_contains($request->body(),'<ISARCHIVED>true</ISARCHIVED>')?$finalXml:$draftXml):"%PDF-1.4\n".($sent?'final':'draft')."\n%%EOF\n").'</CONTENT></INVOICE>',
                 'SendInvoiceRequest'=>'<REQUEST_RETURN><RETURN_CODE>0</RETURN_CODE></REQUEST_RETURN><INVOICE UUID="'.$f::UUID.'" ID="'.$number.'"/>',
                 default=>throw new \RuntimeException('Unexpected SOAP operation'),
             };
@@ -342,6 +342,13 @@ final class EdmSubmissionJournalTest extends TestCase
         $this->assertSame('accepted_for_processing',$result['send_state']);
         $this->assertSame('send_succeeded',$result['portal_state']);
         $this->assertTrue($result['archive_flag_conflict']);
+        $this->assertFalse($result['signature_present']);
+        $this->assertTrue($result['post_send_artifacts_matched']);
+        $this->assertFalse($result['final_artifacts_matched']);
+        $this->assertTrue(\App\Services\Invoices\EdmOrderSend::archiveReady($a));
+        $this->assertDatabaseHas('edm_archive_final_observations',['uuid'=>$f::UUID,'signature_present'=>false]);
+        $signedAvailable=true;
+        $result=$client->refreshArchiveSmokeFinalStatus();
         $this->assertTrue($result['signature_present']);
         $this->assertTrue($result['final_artifacts_matched']);
         Http::assertSent(fn($r)=>$r->hasHeader('SOAPAction','GetInvoiceRequest')&&str_contains($r->body(),'<DIRECTION>OUT-EARCHIVE</DIRECTION>')&&str_contains($r->body(),'<ISARCHIVED>true</ISARCHIVED>'));
