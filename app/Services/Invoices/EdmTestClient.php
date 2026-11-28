@@ -756,6 +756,13 @@ final class EdmTestClient
             ||!\Illuminate\Support\Facades\DB::table('invoice_dispatch_requests')->where('id',$request->id)->where('order_id',$request->order_id)->where('state','processing')->exists()) throw new \DomainException('ORDER_CONNECTION_NOT_READY');
         $order=InvoiceDispatch::eligible()->where('is_test',true)->find($request->order_id);
         if (!$order) throw new \DomainException('ORDER_PAYMENT_UNVERIFIED');
+        if ($request->source==='auto') {
+            if (!$account->auto_invoice||!$account->auto_invoice_since||$order->status!=='completed'
+                ||!$order->statusChanges()->where('to_status','completed')->where('created_at','>=',$account->auto_invoice_since)->exists())
+                throw new \DomainException('ORDER_AUTO_MODE_CHANGED');
+            (new EdmOrderTypeRouter)->inspect($order,$account,$this);
+            EdmOrderTypeRouter::assertAutoEinvoice($order,$account);
+        }
         $draft=\App\Models\InvoicePreparation::query()->where('order_id',$order->id)->firstOrFail();
         $fresh=(new InvoiceAmounts)->preview($order,$draft->shipping_rate);
         if (!hash_equals($draft->snapshot_hash,hash('sha256',json_encode($fresh,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)))) throw new \DomainException('ORDER_SNAPSHOT_CHANGED');
@@ -769,8 +776,17 @@ final class EdmTestClient
         if (!is_int($preview['unreadable_series'])||!is_int($preview['unverified_records'])||$preview['unreadable_series']>1||$preview['unverified_records']>1) throw new \DomainException('ORDER_ROUTE_WARNINGS_CHANGED');
         $journal=new EdmSubmissionJournal;
         $attempt=$journal->claim($draft->id,$f::PROFILE,hash('sha256',json_encode($fields,JSON_THROW_ON_ERROR)),$account->revision,true);
-        $r=$this->read($account->username,$account->password,function($session)use($fields,$account,$draft,$f,$date){
+        $r=$this->read($account->username,$account->password,function($session)use($fields,$account,$draft,$f,$date,$request){
             if (!\App\Models\EdmSetting::query()->whereKey(1)->where('revision',$account->revision)->where('probe_status','ok')->exists()) throw new EdmLookupFailure('ORDER_ACCOUNT_CHANGED');
+            if ($request->source==='auto') {
+                $current=\App\Models\EdmSetting::query()->find(1);
+                $order=InvoiceDispatch::eligible()->where('is_test',true)->find($request->order_id);
+                if (!$current||!$current->auto_invoice||!$current->auto_invoice_since||!$order||$order->status!=='completed'
+                    ||!$order->statusChanges()->where('to_status','completed')->where('created_at','>=',$current->auto_invoice_since)->exists())
+                    throw new EdmLookupFailure('ORDER_AUTO_MODE_CHANGED');
+                try {EdmOrderTypeRouter::assertAutoEinvoice($order,$current);}
+                catch(\DomainException){throw new EdmLookupFailure('ORDER_TYPE_UNVERIFIED');}
+            }
             $reply=$this->call('LoadInvoice',$session,$fields);
             try { return EdmNumberedDraftAck::parse($reply,$draft->uuid,$f::SERIES,(int)substr($date,0,4)); }
             catch (\DomainException $e) { throw new EdmLookupFailure($e->getMessage()); }
