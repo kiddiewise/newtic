@@ -166,7 +166,9 @@ final class EdmSubmissionJournalTest extends TestCase
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-28 12:00:00','Europe/Istanbul'));
         $a=$this->account();
         $order=$this->dispatchOrder();
-        $order->forceFill(['invoice_type'=>'individual','billing_tckn'=>null])->save();
+        $owner=\App\Models\User::factory()->create();
+        $other=\App\Models\User::factory()->create();
+        $order->forceFill(['invoice_type'=>'individual','billing_tckn'=>null,'user_id'=>$owner->id])->save();
         $order->paytrAttempts()->update(['reconciliation_result'=>'callback_success','processed_at'=>now()]);
         $admin=\App\Models\User::factory()->create();$admin->forceFill(['is_admin'=>true])->save();
         $number='EA12026000000002';$xml=null;$uuid=null;
@@ -238,7 +240,29 @@ final class EdmSubmissionJournalTest extends TestCase
         $this->assertSame(1,Http::recorded(fn($r)=>$r->hasHeader('SOAPAction','LoadInvoiceRequest'))->count());
         Http::assertNotSent(fn($r)=>$r->hasHeader('SOAPAction','SendInvoiceRequest'));
         $this->assertDatabaseCount('edm_order_send_requests',0);
+        $share=route('admin.invoices.test-documents.share',['attempt'=>$attempt->id]);
+        $revoke=route('admin.invoices.test-documents.revoke',['attempt'=>$attempt->id]);
+        $download=route('account.orders.test-invoice',['order'=>$order,'format'=>'pdf']);
+        $this->actingAs($owner)->get($download)->assertNotFound();
+        $this->post($share,['confirm_test_share'=>1])->assertForbidden();
+        $this->actingAs($admin)->post($share,[])->assertSessionHasErrors('confirm_test_share');
+        $this->post($share,['confirm_test_share'=>1])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('edm_test_document_shares',['order_id'=>$order->id,'customer_id'=>$owner->id,'attempt_id'=>$attempt->id,'revoked_at'=>null]);
+        $this->actingAs($other)->get($download)->assertNotFound();
+        $this->actingAs($owner)->get(route('account.index'))->assertOk()->assertSee('EDM test taslağı belgeleri');
+        $response=$this->get($download)->assertOk()->assertHeader('Content-Disposition','attachment; filename="NEWTIC-TEST-TASLAK-'.$number.'.pdf"');
+        $this->assertSame($pdf,$response->getContent());
+        $this->get(route('account.orders.test-invoice',['order'=>$order,'format'=>'xml']))->assertOk()->assertSee($number);
+        $order->forceFill(['user_id'=>$other->id])->save();
+        $this->get($download)->assertNotFound();
+        $this->actingAs($other)->get($download)->assertNotFound();
+        $order->forceFill(['user_id'=>$owner->id])->save();
+        $this->actingAs($admin)->post($revoke)->assertSessionHasNoErrors();
+        $this->actingAs($owner)->get($download)->assertNotFound();
+        $this->actingAs($admin)->post($share,['confirm_test_share'=>1])->assertSessionHasNoErrors();
         $this->account();
+        $this->actingAs($owner)->get($download)->assertNotFound();
+        $this->actingAs($admin);
         $this->get(route('admin.invoices.documents.download',['attempt'=>$attempt->id,'format'=>'xml']))->assertNotFound();
     }
 
