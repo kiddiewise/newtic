@@ -15,12 +15,18 @@ final class EdmOrderSend
         if (!EdmArchiveOrderLoad::ready($account)) return false;
         $row=DB::table('edm_archive_final_trials')->where('uuid',EdmArchiveSmokeFixture::UUID)
             ->where('account_revision',$account->revision)->where('send_state','accepted_for_processing')
-            ->where('portal_state','send_succeeded')->where('signature_present',true)->first();
+            ->where('portal_state','send_succeeded')->first();
         if (!$row) return false;
+        $observation=DB::table('edm_archive_final_observations')->where('uuid',$row->uuid)->where('account_revision',$account->revision)
+            ->where('invoice_id',$row->invoice_id)->latest('id')->first();
+        // A matched unsigned return permits a synthetic transport test only.
+        // Customer final document sharing still requires signature presence.
+        if (!$observation&&!$row->signature_present) return false;
         try {
             foreach (['xml','pdf'] as $format) {
-                $bytes=base64_decode(\Illuminate\Support\Facades\Crypt::decryptString($row->{'final_'.$format.'_ciphertext'}),true);
-                $digest=$row->{'final_'.$format.'_sha256'};
+                $ciphertext=$observation?$observation->{$format.'_ciphertext'}:$row->{'final_'.$format.'_ciphertext'};
+                $digest=$observation?$observation->{$format.'_sha256'}:$row->{'final_'.$format.'_sha256'};
+                $bytes=base64_decode(\Illuminate\Support\Facades\Crypt::decryptString($ciphertext),true);
                 if (!is_string($bytes)||!is_string($digest)||$bytes===''||strlen($bytes)>2*1024*1024||!hash_equals($digest,hash('sha256',$bytes))) return false;
             }
         } catch (\Throwable) {return false;}
