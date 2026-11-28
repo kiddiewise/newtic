@@ -160,6 +160,21 @@ final class EdmSubmissionJournalTest extends TestCase
 
     public function test_manual_archive_order_load_is_gated_one_shot_and_reads_exact_documents(): void
     {
+        $this->exerciseArchiveOrder('11111111111');
+    }
+
+    public function test_manual_identified_corporate_archive_order_keeps_recipient_identity(): void
+    {
+        $this->exerciseArchiveOrder('1234567890');
+    }
+
+    public function test_manual_identified_individual_archive_order_keeps_recipient_identity(): void
+    {
+        $this->exerciseArchiveOrder('10000000146');
+    }
+
+    private function exerciseArchiveOrder(string $buyerId): void
+    {
         $f=\App\Services\Invoices\EdmSandboxSmokeFixture::class;
         $smoke=\App\Services\Invoices\EdmArchiveSmokeFixture::class;
         config(['app.url'=>$f::STAGING_URL,'newtic.checkout_test_mode'=>true]);
@@ -168,13 +183,16 @@ final class EdmSubmissionJournalTest extends TestCase
         $order=$this->dispatchOrder();
         $owner=\App\Models\User::factory()->create();
         $other=\App\Models\User::factory()->create();
-        $order->forceFill(['invoice_type'=>'individual','billing_tckn'=>null,'user_id'=>$owner->id])->save();
+        $order->forceFill(['invoice_type'=>strlen($buyerId)===10?'corporate':'individual',
+            'billing_tckn'=>strlen($buyerId)===11&&$buyerId!=='11111111111'?$buyerId:null,
+            'tax_number'=>strlen($buyerId)===10?$buyerId:null,'company_title'=>strlen($buyerId)===10?'Synthetic Buyer Ltd':null,
+            'tax_office'=>strlen($buyerId)===10?'Esenler':null,'user_id'=>$owner->id])->save();
         $order->paytrAttempts()->update(['reconciliation_result'=>'callback_success','processed_at'=>now()]);
         $admin=\App\Models\User::factory()->create();$admin->forceFill(['is_admin'=>true])->save();
         $number='EA12026000000002';$xml=null;$uuid=null;$sent=false;
         $pdf="%PDF-1.4\nmock archive only\n%%EOF\n";
         Http::preventStrayRequests();
-        Http::fake([EdmTestClient::ENDPOINT=>function($request)use($f,$smoke,$number,$pdf,&$xml,&$uuid,&$sent){
+        Http::fake([EdmTestClient::ENDPOINT=>function($request)use($f,$smoke,$number,$pdf,$buyerId,&$xml,&$uuid,&$sent){
             $method=$request->header('SOAPAction')[0];
             if ($method==='LoadInvoiceRequest') {
                 $doc=new \DOMDocument();$this->assertTrue($doc->loadXML($request->body(),LIBXML_NONET));
@@ -187,6 +205,7 @@ final class EdmSubmissionJournalTest extends TestCase
                 $this->assertSame($f::STAGING_URL,$xp->evaluate('string('.$path.'/HEADER/INTERNETSALESDETAILS/edm:webAdresi)'));
                 $this->assertSame('2026-11-28',$xp->evaluate('string('.$path.'/HEADER/INTERNETSALESDETAILS/edm:odemeTarihi)'));
                 $this->assertSame('1234567890',$xp->evaluate('string('.$path.'/HEADER/INTERNETSALESDETAILS/edm:gonderiBilgileri/edm:gonderiTasiyan/edm:tuzelKisi/edm:vkn)'));
+                $this->assertSame($buyerId,$xp->evaluate('string('.$path.'/HEADER/RECEIVER)'));
                 $xml=base64_decode($xp->evaluate('string('.$path.'/CONTENT)'),true);
                 $this->assertStringContainsString($smoke::EMAIL,$xml);
                 $this->assertStringNotContainsString('private@example.test',$xml);
@@ -197,6 +216,7 @@ final class EdmSubmissionJournalTest extends TestCase
                 $this->assertFalse($sent);
                 $this->assertSame(0,DB::transactionLevel());
                 $this->assertStringContainsString($smoke::EMAIL,$request->body());
+                $this->assertStringContainsString($buyerId,$request->body());
                 $this->assertStringNotContainsString('<CONTENT>',$request->body());
                 $this->assertDatabaseHas('edm_order_send_requests',['state'=>'transport_started']);
                 $sent=true;
@@ -204,10 +224,11 @@ final class EdmSubmissionJournalTest extends TestCase
             $body=match($method){
                 'LoginRequest'=>'<SESSION_ID>fixture-session</SESSION_ID>',
                 'LogoutRequest'=>'<REQUEST_RETURN><RETURN_CODE>0</RETURN_CODE></REQUEST_RETURN>',
+                'CheckUserRequest'=>'<REQUEST_RETURN><RETURN_CODE>0</RETURN_CODE></REQUEST_RETURN>',
                 'GetCompanyRequest'=>'<GetCompanyList><VKN>'.$f::IDENTIFIER.'</VKN><UNVAN>Fixture Seller</UNVAN><GB>'.$f::GB.'</GB><SERIALLIST><SERIAL>EA1</SERIAL><YEAR>2026</YEAR><ACTIVEFLAG>1</ACTIVEFLAG><EARCHIVEFLAG>1</EARCHIVEFLAG><INTERNETFLAG>1</INTERNETFLAG></SERIALLIST></GetCompanyList>',
                 'LoadInvoiceRequest'=>'<REQUEST_RETURN><RETURN_CODE>0</RETURN_CODE></REQUEST_RETURN><INVOICE UUID="'.$uuid.'" ID="'.$number.'"/>',
                 'GetInvoiceStatusRequest'=>'<INVOICE_STATUS UUID="'.$uuid.'" ID="'.$number.'"><HEADER><EARCHIVE>false</EARCHIVE><PROFILEID>EARSIVFATURA</PROFILEID></HEADER><STATUS>'.($sent?'SEND - SUCCEED':'LOAD - SUCCEED').'</STATUS><DIRECTION>OUT</DIRECTION></INVOICE_STATUS>',
-                'GetInvoiceRequest'=>'<INVOICE UUID="'.$uuid.'" ID="'.$number.'"><HEADER><SENDER>'.$f::IDENTIFIER.'</SENDER><RECEIVER>11111111111</RECEIVER><PROFILEID>EARSIVFATURA</PROFILEID></HEADER><CONTENT>'.base64_encode(str_contains($request->body(),'<INVOICE_CONTENT_TYPE>XML</INVOICE_CONTENT_TYPE>')?($sent?str_replace('</Invoice>','<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"/></Invoice>',$xml):$xml):$pdf).'</CONTENT></INVOICE>',
+                'GetInvoiceRequest'=>'<INVOICE UUID="'.$uuid.'" ID="'.$number.'"><HEADER><SENDER>'.$f::IDENTIFIER.'</SENDER><RECEIVER>'.$buyerId.'</RECEIVER><PROFILEID>EARSIVFATURA</PROFILEID></HEADER><CONTENT>'.base64_encode(str_contains($request->body(),'<INVOICE_CONTENT_TYPE>XML</INVOICE_CONTENT_TYPE>')?($sent?str_replace('</Invoice>','<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"/></Invoice>',$xml):$xml):$pdf).'</CONTENT></INVOICE>',
                 'SendInvoiceRequest'=>'<REQUEST_RETURN><RETURN_CODE>0</RETURN_CODE></REQUEST_RETURN><INVOICE UUID="'.$uuid.'" ID="'.$number.'"/>',
                 default=>throw new \RuntimeException('Unexpected SOAP operation'),
             };
@@ -218,7 +239,7 @@ final class EdmSubmissionJournalTest extends TestCase
         $this->actingAs($admin)->post($load,$seller)->assertSessionHasErrors('invoice');
         Http::assertNothingSent();
         $this->post(route('admin.invoices.order-preflight',['order'=>$order->id]),[
-            'seller_id'=>$f::IDENTIFIER,'synthetic_confirm'=>1,'anonymous_test'=>1,'save_metadata'=>1,
+            'seller_id'=>$f::IDENTIFIER,'synthetic_confirm'=>1,'anonymous_test'=>$buyerId==='11111111111'?1:0,'save_metadata'=>1,
             'archive_series'=>'EA1','confirm_metadata'=>1,'payment_date'=>'2026-11-28','dispatch_date'=>'2026-11-28',
             'carrier_vkn'=>'1234567890','carrier_title'=>'Synthetic Carrier',
         ])->assertOk();
