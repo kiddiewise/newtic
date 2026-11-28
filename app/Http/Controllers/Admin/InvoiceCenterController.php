@@ -102,6 +102,20 @@ final class InvoiceCenterController extends Controller
         }
         return redirect()->route('admin.invoices.index')->with('success','EDM belge sorgusu tamamlandı. XML/PDF durumları listede gösteriliyor.');
     }
+    public function shareTestDocuments(Request $request,EdmSubmissionAttempt $attempt,\App\Services\Invoices\EdmCustomerTestDocuments $service): RedirectResponse
+    {
+        $request->validate(['confirm_test_share'=>['required','accepted']]);
+        try {$service->share($attempt->id,$request->user()->id);}
+        catch(Throwable) {return redirect()->route('admin.invoices.index')->withErrors(['invoice'=>'Test belgeleri paylaşılamadı. Sipariş hesabı, güncel taslak durumu ve doğrulanmış PDF/XML kayıtlarını kontrol edin.']);}
+        return redirect()->route('admin.invoices.index')->with('success','Test taslağı belgeleri yalnızca sipariş sahibine açıldı. Resmî fatura değildir.');
+    }
+
+    public function revokeTestDocuments(Request $request,EdmSubmissionAttempt $attempt,\App\Services\Invoices\EdmCustomerTestDocuments $service): RedirectResponse
+    {
+        $service->revoke($attempt->id,$request->user()->id);
+        return redirect()->route('admin.invoices.index')->with('success','Test belge erişimi kaldırıldı.');
+    }
+
     public function downloadDocument(EdmSubmissionAttempt $attempt,string $format): Response
     {
         $d=\App\Services\Invoices\EdmOrderDocuments::download($attempt->id,$format);
