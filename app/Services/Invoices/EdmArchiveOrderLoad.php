@@ -26,7 +26,7 @@ final class EdmArchiveOrderLoad
                 ->whereIn('format',['xml','pdf'])->distinct()->count('format')===2;
     }
 
-    public static function fields(string $uuid,string $xml,array $header,string $series,string $buyerId='11111111111',?array $merchant=null): array
+    public static function fields(string $uuid,string $xml,array $header,string $series,string $buyerId='11111111111',?array $merchant=null,?string $liveEmail=null): array
     {
         if (!preg_match('/^[0-9]{10,11}$/D',$buyerId)) throw new DomainException('ARCHIVE_ORDER_BUYER_ID');
         $details=$header['INTERNETSALESDETAILS'];
@@ -36,7 +36,8 @@ final class EdmArchiveOrderLoad
         $carrier=$details['gonderiBilgileri']['gonderiTasiyan']['tuzelKisi'];
         $details['gonderiBilgileri']['gonderiTasiyan']['tuzelKisi']=['vkn'=>$carrier['VKN'],'unvan'=>$carrier['unvan']];
         $f=EdmSandboxSmokeFixture::class;
-        $email=EdmArchiveSmokeFixture::EMAIL;
+        $email=$liveEmail??EdmArchiveSmokeFixture::EMAIL;
+        if ($liveEmail!==null&&(!filter_var($liveEmail,FILTER_VALIDATE_EMAIL)||EdmLiveConfiguration::account()->profile!==$merchant)) throw new DomainException('LIVE_ARCHIVE_EMAIL');
         return ['INVOICE'=>['UUID'=>$uuid,'ID'=>UblSaleCandidate::EDM_SERIAL_SENTINEL,'HEADER'=>[
             'SENDER'=>$merchant['seller']['identifier']??$f::IDENTIFIER,'RECEIVER'=>$buyerId,'FROM'=>$merchant['gb']??$f::GB,'TO'=>$email,
             'INTERNETSALES'=>'true','EARCHIVE'=>'true','INTERNETSALESDETAILS'=>$details,

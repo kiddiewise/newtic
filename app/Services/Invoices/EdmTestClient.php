@@ -18,6 +18,7 @@ final class EdmTestClient
 {
     public const ENDPOINT = 'https://test.edmbilisim.com.tr/EFaturaEDM21ea/EFaturaEDM.svc';
     private ?string $liveEndpoint=null;
+    private bool $liveMutation=false;
     public static function live(string $endpoint): self
     {
         $client=new self;
@@ -1018,7 +1019,8 @@ final class EdmTestClient
         $this->assertLive($a);
         return $this->read($a->username,$a->password,function($session)use($a,$fields,$uuid,$series,$year,$guard){
             $guard();
-            $reply=$this->call('LoadInvoice',$session,$fields);
+            $this->liveMutation=true;
+            try {$reply=$this->call('LoadInvoice',$session,$fields);} finally {$this->liveMutation=false;}
             try {return EdmNumberedDraftAck::parse($reply,$uuid,$series,$year);}
             catch(\DomainException $e){throw new EdmLookupFailure($e->getMessage());}
         });
@@ -1063,8 +1065,9 @@ final class EdmTestClient
         $this->assertLive($a);
         return $this->read($a->username,$a->password,function($session)use($row,$payload,$guard){
             $guard();
-            $reply=$this->call('SendInvoice',$session,['SENDER'=>$payload['fields']['SENDER'],'RECEIVER'=>$payload['fields']['RECEIVER'],
-                'INVOICE'=>['UUID'=>$row->uuid,'ID'=>$row->invoice_number]]);
+            $this->liveMutation=true;
+            try {$reply=$this->call('SendInvoice',$session,['SENDER'=>$payload['fields']['SENDER'],'RECEIVER'=>$payload['fields']['RECEIVER'],
+                'INVOICE'=>['UUID'=>$row->uuid,'ID'=>$row->invoice_number]]);} finally {$this->liveMutation=false;}
             if ($this->value($reply,'RETURN_CODE')!=='0') throw new EdmLookupFailure('SEND_RETURN_FAILED');
             $matches=[];foreach($reply->childNodes as $node) if($node instanceof DOMElement&&$node->localName==='INVOICE') $matches[]=$node;
             if (count($matches)!==1||strtolower($matches[0]->getAttribute('UUID'))!==strtolower($row->uuid)
@@ -1127,6 +1130,7 @@ final class EdmTestClient
 
     private function call(string $method, #[\SensitiveParameter] string $session, #[\SensitiveParameter] array $fields = []): DOMElement
     {
+        if ($this->liveEndpoint!==null&&in_array($method,['LoadInvoice','SendInvoice'],true)&&!$this->liveMutation) throw new EdmLookupFailure('LIVE_MUTATION_NOT_AUTHORIZED');
         if (!in_array($method, ['Login','CheckCounter','Logout','GetCompany','CheckUser','GetInvoiceStatus','GetInvoice','LoadInvoice','SendInvoice'], true)) throw new RuntimeException('Unsupported operation');
         $doc = new DOMDocument('1.0','UTF-8');
         $envelope = $doc->appendChild($doc->createElementNS(self::SOAP,'s:Envelope'));

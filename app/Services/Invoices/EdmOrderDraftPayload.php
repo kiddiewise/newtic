@@ -10,7 +10,7 @@ use DOMXPath;
  * names and identifiers with the provider's own example identities. */
 final class EdmOrderDraftPayload
 {
-    public static function fields(InvoicePreparation $draft,string $date,string $template,?\App\Models\Order $order=null,?array $route=null): array {
+    public static function fields(InvoicePreparation $draft,string $date,string $template,?\App\Models\Order $order=null,?array $route=null,bool $live=false): array {
         EdmSecondSandboxFixture::templateKind($template);
         $snapshot=$draft->amounts;
         InvoiceSnapshotRules::validate($snapshot);
@@ -18,7 +18,8 @@ final class EdmOrderDraftPayload
         // Existing Polaris test site alone has explicit merchant consent for
         // site-entered synthetic names and addresses. Other stores use the
         // anonymized path, even for test orders.
-        if ($order!==null && (!InvoiceDispatch::staging()||!$order->is_test||$order->id!==$draft->order_id))
+        if ($live && (!$order||$order->is_test||!isset($route['merchant'])||EdmLiveConfiguration::account()->profile!==$route['merchant'])) throw new DomainException('LIVE_ORDER_DATA_SCOPE');
+        if ($order!==null && ((!$live&&(!InvoiceDispatch::staging()||!$order->is_test))||$order->id!==$draft->order_id))
             throw new DomainException('ORDER_DATA_SCOPE');
         if (!EdmMerchantProfile::legacy()&&empty($route['merchant'])) $order=null;
         if ($order===null) {
