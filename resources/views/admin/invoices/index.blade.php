@@ -22,15 +22,18 @@
     <details><summary>Otomatik e-Arşiv test taslakları {{ $archiveAuto ? '(Açık)' : '(Kapalı)' }}</summary>
       <form method="POST" action="{{ route('admin.invoices.archive-automation') }}" class="admin-form">@csrf
         <input type="hidden" name="enabled" value="1">
-        <p>Yalnızca etkinleştirmeden sonra tamamlanan, ödeme ve sevk bilgileri doğrulanmış anonim sentetik siparişler. Eski siparişler işlenmez. Nihai test gönderimi ayrı onayla açılabilir.</p>
+        <p>Yalnızca etkinleştirmeden sonra tamamlanan, ödeme ve sevk bilgileri doğrulanmış sentetik siparişler. Eski siparişler işlenmez. Nihai test gönderimi ayrı onayla açılabilir.</p>
         <label>Test gönderici adresi<input name="address" required maxlength="1000" autocomplete="off"></label>
         <label>İlçe<input name="district" required maxlength="255"></label>
         <label>İl<input name="city" required maxlength="255"></label>
         <label>Vergi dairesi<input name="tax_office" required maxlength="255"></label>
         <label class="admin-check"><input type="checkbox" name="confirm_test" value="1" required> Sadece sentetik test taslaklarının otomatik yüklenmesini onaylıyorum.</label>
+        <p>Kimlikli test alıcıları: {{ $archiveAutoIdentified ? 'Açık' : 'Kapalı' }}</p>
+        <label class="admin-check"><input type="checkbox" name="identified_enabled" value="1"> Doğrulanmış VKN/TCKN sahibi sentetik e-Arşiv alıcılarını da işle</label>
+        <label class="admin-check"><input type="checkbox" name="confirm_identified" value="1"> Bu kimliklerin test için yetkili olduğunu onaylıyorum.</label>
         <p>Nihai test gönderimi: {{ $archiveAutoFinal ? 'Açık' : 'Kapalı' }}. Ayarı değiştirmek yeni bir işlem dönemini başlatır.</p>
         <label class="admin-check"><input type="checkbox" name="final_enabled" value="1" @disabled(!$archiveFinalReady)> Nihai test gönderimini de otomatik yap</label>
-        <label class="admin-check"><input type="checkbox" name="confirm_final" value="1"> Sadece yeni anonim sentetik test siparişlerinin nihai EDM gönderimini onaylıyorum.</label>
+        <label class="admin-check"><input type="checkbox" name="confirm_final" value="1"> Sadece yeni ve izin verilen sentetik test siparişlerinin nihai EDM gönderimini onaylıyorum.</label>
         <button type="submit" class="admin-secondary" @disabled(!$archiveLoadReady)>Otomatik e-Arşiv test ayarlarını kaydet</button>
       </form>
       @if($archiveAuto)
