@@ -380,3 +380,12 @@ Artisan::command('edm:order-acceptance-status',function(){
     try {$this->line(json_encode(app(\App\Services\Invoices\EdmOrderAcceptance::class)->observe(app(\App\Services\Invoices\EdmTestClient::class)),JSON_THROW_ON_ERROR));return 0;}
     catch(\Throwable){$this->error('ACCEPTANCE_STATUS_UNCONFIRMED');return 1;}
 })->purpose('Read existing synthetic order acceptance evidence without resubmitting');
+
+Artisan::command('edm:installation-readiness',function(){
+    $this->line(json_encode((new \App\Services\Invoices\EdmInstallationReadiness)->inspect(),JSON_THROW_ON_ERROR));return 0;
+})->purpose('Report redacted per-store EDM prerequisites without sending');
+
+Artisan::command('edm:verify-order-signature {attempt}',function(){
+    try {$file=\App\Services\Invoices\EdmOrderDocuments::download((int)$this->argument('attempt'),'xml');$result=(new \App\Services\Invoices\EdmSignatureVerifier)->verify($file['bytes']);$this->line(json_encode($result,JSON_THROW_ON_ERROR));return $result['signature_verified']?0:1;}
+    catch(\Throwable){$this->error('SIGNATURE_EVIDENCE_UNAVAILABLE');return 1;}
+})->purpose('Verify a stored exact test XML using local pinned trust; never send');

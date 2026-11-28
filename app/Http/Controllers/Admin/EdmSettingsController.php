@@ -45,6 +45,7 @@ final class EdmSettingsController extends Controller
                 ->select('uuid','format','byte_count')->get()->groupBy('uuid');
         }
         return response()->view('admin.edm-settings', [
+            'installationReadiness'=>(new \App\Services\Invoices\EdmInstallationReadiness)->inspect(),
             'archiveUuid'=>$archiveUuid,'archiveTrial'=>$archiveTrial,'archiveFinal'=>$archiveFinal,
             'sandboxTrials'=>$trials,'sandboxDocuments'=>$documents,'sandboxFaultDetails'=>$faultDetails,
             'lookup'=>$lookup,'lookupKind'=>$kind,

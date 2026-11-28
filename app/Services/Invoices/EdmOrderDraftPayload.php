@@ -10,7 +10,7 @@ use DOMXPath;
  * names and identifiers with the provider's own example identities. */
 final class EdmOrderDraftPayload
 {
-    public static function fields(InvoicePreparation $draft,string $date,string $template,?\App\Models\Order $order=null): array {
+    public static function fields(InvoicePreparation $draft,string $date,string $template,?\App\Models\Order $order=null,?array $route=null): array {
         EdmSecondSandboxFixture::templateKind($template);
         $snapshot=$draft->amounts;
         InvoiceSnapshotRules::validate($snapshot);
@@ -39,6 +39,10 @@ final class EdmOrderDraftPayload
             $buyer['district']=$order->district;
             $buyer['city']=$order->city;
         }
+        if ($route!==null) {
+            if ($order===null) throw new DomainException('EINVOICE_ROUTE_SCOPE');
+            $buyer=$route['buyer'];
+        }
         $xml=(new UblSaleCandidate(new InvoicePreparationXml))->rehearseEdmDraft($copy,$party,$buyer,$f::PROFILE,$date,$order?->order_number??$draft->uuid,$order?->placed_at?->timezone('Europe/Istanbul')->toDateString()??$date)['xml'];
         $doc=new DOMDocument();
         if (!$doc->loadXML($xml,LIBXML_NONET)||$doc->doctype) throw new DomainException('ORDER_XML_INVALID');
@@ -52,7 +56,7 @@ final class EdmOrderDraftPayload
             if ($value!==null) $el->appendChild($doc->createTextNode($value));
             return $el;
         };
-        if ($order!==null) {
+        if ($order!==null&&$route===null) {
             $note=$add($root,$cbc,'cbc:Note','Sipariş alıcısı: '.($order->company_title?:$order->customer_name));
             $currency=$doc->getElementsByTagNameNS($cbc,'DocumentCurrencyCode')->item(0);
             $root->insertBefore($note,$currency);
@@ -66,7 +70,7 @@ final class EdmOrderDraftPayload
         $xml=$doc->saveXML();
         EdmUblNamespace::assertTransport($xml);
         (new UblCandidatePreflight)->validateProviderDraft($xml,$snapshot,$draft->uuid,$f::PROFILE);
-        $fields=EdmSandboxLoadPayload::fields($xml,$draft->uuid,$f::PROFILE,$f::GB,$f::PK);
+        $fields=EdmSandboxLoadPayload::fields($xml,$draft->uuid,$f::PROFILE,$f::GB,$route['alias']??$f::PK);
         $header=$fields['INVOICE']['HEADER'];
         $fields['INVOICE']['HEADER']=array_slice($header,0,6,true)+['INVOICESERIAL_REQUESTED'=>$f::SERIES]+array_slice($header,6,null,true);
         $fields['GENERATEINVOICEIDONLOAD']='true';

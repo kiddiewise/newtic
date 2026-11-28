@@ -108,6 +108,14 @@ final class InvoiceCenterController extends Controller
         return redirect()->route('admin.invoices.index')->with('success','Faturalandırma tercihleri kaydedildi.');
     }
 
+    public function confirmEinvoiceRoute(Request $request,\App\Models\Order $order,\App\Services\Invoices\EdmEinvoiceOrderRoute $routes,EdmTestClient $client): RedirectResponse
+    {
+        $d=$request->validate(['confirm_test_recipient'=>['required','accepted'],'alias'=>['nullable','string','max:259']]);
+        try {$a=EdmSetting::query()->findOrFail(1);$routes->confirm($order,$a,$client,$request->user()->id,$d['alias']??null);}
+        catch(Throwable){return redirect()->route('admin.invoices.index')->withErrors(['invoice'=>'e-Fatura test alıcı rotası doğrulanamadı. Kimlik, yetki ve posta kutusu etiketini kontrol edin.']);}
+        return redirect()->route('admin.invoices.index')->with('success','e-Fatura test alıcı rotası doğrulandı. Sipariş fatura oluşturma işlemine alınabilir.');
+    }
+
     public function archiveAutomationSettings(Request $request,\App\Services\Invoices\EdmArchiveAutomation $automation): RedirectResponse
     {
         $enabled=$request->boolean('enabled');

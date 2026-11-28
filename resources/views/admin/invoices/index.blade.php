@@ -59,7 +59,7 @@
   <div class="admin-form">
     <label>Kargo KDV oranı (gerekirse)<select name="shipping_rate" form="invoice-bulk"><option value="">Kayıtlı oranı kullan</option>@foreach([1,10,20] as $rate)<option value="{{ $rate }}">%{{ $rate }}</option>@endforeach</select></label>
     <label>Eksik ürün KDV oranı (eski siparişler)<select name="missing_product_rate" form="invoice-bulk"><option value="">Yalnızca kayıtlı ürün oranlarını kullan</option>@foreach([1,10,20] as $rate)<option value="{{ $rate }}">%{{ $rate }}</option>@endforeach</select></label>
-    <p>Toplu oluşturma, doğrulanmış EDM örnek kimliğiyle yapılan ayrı e-Fatura teknik provasıdır; alıcının gerçek faturasını oluşturmaz. e-Arşiv için sipariş ön kontrolünü ve doğrulanmış test yükleme seçeneğini kullanın.</p>
+    <p>Toplu oluşturma test amaçlıdır: önceden doğrulanmış alıcı rotası varsa o rota, yoksa EDM örnek kimliği kullanılır. Resmî fatura oluşturmaz. e-Arşiv için sipariş ön kontrolünü ve doğrulanmış test yükleme seçeneğini kullanın.</p>
     <p>Seçim yalnızca KDV bilgisi boş ürün satırlarını tamamlar. Mevcut oranları değiştirmez. Farklı oranlı eski ürünler için siparişleri ayrı ayrı kontrol edin.</p>
     <button class="admin-primary" type="submit" form="invoice-bulk" @disabled(!$canQueue||$pending->isEmpty())>Seçilen faturaları oluştur</button>
   </div>
@@ -69,6 +69,16 @@
       <div class="admin-detail-line"><a href="{{ route('admin.orders.show',$order) }}">Siparişi aç</a><strong>{{ number_format($order->total_cents/100,2,',','.') }} TL</strong></div>
       @if(isset($typeDecisions[$order->id]))
         <p role="status">Otomatik belge türü: {{ ['einvoice'=>'e-Fatura','archive_candidate'=>'e-Arşiv adayı','unknown'=>'Doğrulanamadı'][$typeDecisions[$order->id]->document_type] ?? 'Bilinmiyor' }} · {{ ['einvoice_test_ready'=>'Test rotası doğrulandı','einvoice_route_unverified'=>'Bu alıcının test rotası henüz doğrulanmadı','archive_identity_review'=>'Kimlikli e-Arşiv rotası inceleme bekliyor','archive_metadata_required'=>'e-Arşiv ödeme/sevk onayı gerekiyor','identity_required'=>'Kimlik bilgisi eksik veya geçersiz','taxpayer_unverified'=>'Mükellefiyet doğrulanamadı'][$typeDecisions[$order->id]->route_state] ?? 'Kontrol gerekli' }}</p>
+      @endif
+      @if($dispatchReady && !isset($archiveMetadata[$order->id]) && \App\Services\Invoices\EdmStoreScope::website()===\App\Services\Invoices\EdmSandboxSmokeFixture::STAGING_URL)
+        <details><summary>e-Fatura test alıcı rotasını doğrula</summary>
+          <form method="POST" action="{{ route('admin.invoices.einvoice-route',['order'=>$order->id]) }}" class="admin-form">@csrf
+            <p>Yalnızca yetkili sentetik alıcı. Kimlik siparişten alınır; EDM birden çok posta kutusu döndürürse doğru etiketi girin. Gerçek müşteri bilgisi kullanmayın.</p>
+            <label>Posta kutusu etiketi (tek etiket varsa boş bırakılabilir)<input name="alias" maxlength="259" autocomplete="off"></label>
+            <label class="admin-check"><input type="checkbox" name="confirm_test_recipient" value="1" required> Alıcı kimliği ve posta kutusunun test için yetkili olduğunu onaylıyorum.</label>
+            <button type="submit" class="admin-secondary">Test alıcı rotasını doğrula</button>
+          </form>
+        </details>
       @endif
       @if(isset($archiveMetadata[$order->id]))
         <p role="status">e-Arşiv hazırlığı kaydedildi · Seri {{ $archiveMetadata[$order->id]->series }}. e-Fatura yüklemesi kapalı.</p>

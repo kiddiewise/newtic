@@ -44,6 +44,7 @@ final class EdmArchiveOrderMetadata
             $locked=Order::query()->lockForUpdate()->findOrFail($order->id);
             if ($a->revision!==$account->revision||$a->probe_status!=='ok'||!$locked->is_test||!hash_equals($source,self::source($locked,$a)))
                 throw new DomainException('ARCHIVE_METADATA_CHANGED');
+            if (DB::table('edm_einvoice_order_routes')->where('order_id',$locked->id)->exists()) throw new DomainException('EINVOICE_ROUTE_EXISTS');
             if (DB::table('invoice_dispatch_requests')->where('order_id',$locked->id)->exists()
                 ||DB::table('invoice_preparations')->where('order_id',$locked->id)->exists())
                 throw new DomainException('ARCHIVE_EXISTING_INVOICE');
