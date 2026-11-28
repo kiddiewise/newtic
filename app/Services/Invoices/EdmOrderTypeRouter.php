@@ -48,8 +48,9 @@ final class EdmOrderTypeRouter
             $result=$client->taxpayer($account->username,$account->password,$id);
             $type=EdmOrderArchivePreflight::documentType($result);
             $route=match($type) {
-                'einvoice'=>$id===EdmSandboxSmokeFixture::IDENTIFIER
-                    &&in_array(EdmSandboxSmokeFixture::PK,$result['data']['aliases'],true)
+                'einvoice'=>($id===EdmSandboxSmokeFixture::IDENTIFIER
+                    &&in_array(EdmSandboxSmokeFixture::PK,$result['data']['aliases'],true))
+                    ||(($route=EdmEinvoiceOrderRoute::current($order,$account))!==null&&$route['buyer']['identifier']===$id&&in_array($route['alias'],$result['data']['aliases'],true))
                     ?'einvoice_test_ready':'einvoice_route_unverified',
                 'archive_candidate'=>'archive_identity_review',
                 default=>'taxpayer_unverified',
