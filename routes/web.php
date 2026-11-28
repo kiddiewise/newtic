@@ -289,6 +289,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', EnsureUserIsAdmin::c
     Route::post('/faturalar/siparis/{order}/arsiv-test-yukle',[\App\Http\Controllers\Admin\InvoiceCenterController::class,'archiveLoad'])->middleware('throttle:4,1,edm-archive-load')->name('invoices.archive-load');
     Route::post('/faturalar/{attempt}/test-belge-paylas',[\App\Http\Controllers\Admin\InvoiceCenterController::class,'shareTestDocuments'])->middleware('throttle:6,1,test-doc-share')->name('invoices.test-documents.share');
     Route::post('/faturalar/{attempt}/test-belge-paylasimi-kaldir',[\App\Http\Controllers\Admin\InvoiceCenterController::class,'revokeTestDocuments'])->middleware('throttle:6,1,test-doc-revoke')->name('invoices.test-documents.revoke');
+    Route::post('/faturalar/arsiv-otomasyon',[\App\Http\Controllers\Admin\InvoiceCenterController::class,'archiveAutomationSettings'])->middleware('throttle:6,1,archive-auto-settings')->name('invoices.archive-automation');
     Route::post('/faturalar/alici-kontrol',[\App\Http\Controllers\Admin\InvoiceCenterController::class,'classifyBuyer'])->middleware('throttle:edm-lookup')->name('invoices.buyer-check');
     Route::post('/faturalar/{attempt}/belgeler',[\App\Http\Controllers\Admin\InvoiceCenterController::class,'refreshDocuments'])->middleware('throttle:edm-lookup')->name('invoices.documents.refresh');
     Route::get('/faturalar/{attempt}/belge/{format}',[\App\Http\Controllers\Admin\InvoiceCenterController::class,'downloadDocument'])->where('format','xml|pdf')->name('invoices.documents.download');
