@@ -85,10 +85,10 @@
               <button class="admin-secondary" type="submit">Teknik XML indir</button>
             </form>
           </details>
-          @if($archiveLoadReady && $archiveMetadata[$order->id]->buyer_classification==='archive_test_anonymous')
+          @if($archiveLoadReady && in_array($archiveMetadata[$order->id]->buyer_classification,['archive_test_anonymous','archive_candidate'],true))
             <details><summary>EDM e-Arşiv test taslağı oluştur</summary>
               <form method="POST" action="{{ route('admin.invoices.archive-load',['order'=>$order->id]) }}" class="admin-form">@csrf
-                <p>Sadece doğrulanmış anonim sentetik sipariş için tek seferlik test taslağı. Gönderici kimliği EDM test hesabından, alıcı e-postası teslim edilemeyen test adresinden alınır. Nihai gönderim yapılmaz.</p>
+                <p>Sadece doğrulanmış sentetik sipariş için tek seferlik test taslağı. Kimlikli alıcıda kayıtlı test VKN/TCKN kullanılır. Gönderici kimliği EDM test hesabından, alıcı e-postası teslim edilemeyen test adresinden alınır. Nihai gönderim yapılmaz.</p>
                 <label>Test göndericisi adresi<input name="address" maxlength="1000" required></label>
                 <label>İlçe<input name="district" maxlength="255" required></label>
                 <label>İl<input name="city" maxlength="255" required></label>
@@ -98,7 +98,7 @@
               </form>
             </details>
           @else
-            <p>e-Arşiv test yüklemesi için EDM kabulü, PDF/XML ve anonim test siparişi koşulları aranır.</p>
+            <p>e-Arşiv test yüklemesi için EDM kabulü, PDF/XML ve doğrulanmış test siparişi koşulları aranır.</p>
           @endif
         @else
           <p role="alert">Hazırlık artık güncel değil veya doğrulanamadı. Yeniden kontrol gerekli.</p>
