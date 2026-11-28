@@ -806,6 +806,9 @@ final class EdmSubmissionJournalTest extends TestCase
         Http::fake([EdmTestClient::ENDPOINT=>Http::sequence()
             ->push($this->soap('Login','<SESSION_ID>fixture-session</SESSION_ID>'))
             ->push($this->soap('GetCompany','<GetCompanyList><VKN>3230512384</VKN><UNVAN>Fixture</UNVAN><SERIALLIST><SERIAL>EA1</SERIAL><YEAR>2026</YEAR><ACTIVEFLAG>1</ACTIVEFLAG><EARCHIVEFLAG>1</EARCHIVEFLAG><INTERNETFLAG>1</INTERNETFLAG></SERIALLIST></GetCompanyList>'))
+            ->push($this->soap('Logout','<REQUEST_RETURN><RETURN_CODE>0</RETURN_CODE></REQUEST_RETURN>'))
+            ->push($this->soap('Login','<SESSION_ID>fixture-session</SESSION_ID>'))
+            ->push($this->soap('GetCompany','<GetCompanyList><VKN>3230512384</VKN><UNVAN>Fixture</UNVAN><SERIALLIST><SERIAL>EA1</SERIAL><YEAR>2026</YEAR><ACTIVEFLAG>1</ACTIVEFLAG><EARCHIVEFLAG>1</EARCHIVEFLAG><INTERNETFLAG>1</INTERNETFLAG></SERIALLIST></GetCompanyList>'))
             ->push($this->soap('Logout','<REQUEST_RETURN><RETURN_CODE>0</RETURN_CODE></REQUEST_RETURN>'))]);
         $admin=\App\Models\User::factory()->create();$admin->forceFill(['is_admin'=>true])->save();
         $url=route('admin.invoices.order-preflight',['order'=>$order->id]);
@@ -826,10 +829,7 @@ final class EdmSubmissionJournalTest extends TestCase
         $this->get(route('admin.invoices.index'))->assertOk()->assertSee('Hazırlık artık güncel değil');
         $this->post($url,$data)->assertRedirect()->assertSessionHasErrors('invoice');
         Http::assertSentCount(3);
-        Http::fake([EdmTestClient::ENDPOINT=>Http::sequence()
-            ->push($this->soap('Login','<SESSION_ID>fixture-session</SESSION_ID>'))
-            ->push($this->soap('GetCompany','<GetCompanyList><VKN>3230512384</VKN><UNVAN>Fixture</UNVAN><SERIALLIST><SERIAL>EA1</SERIAL><YEAR>2026</YEAR><ACTIVEFLAG>1</ACTIVEFLAG><EARCHIVEFLAG>1</EARCHIVEFLAG><INTERNETFLAG>1</INTERNETFLAG></SERIALLIST></GetCompanyList>'))
-            ->push($this->soap('Logout','<REQUEST_RETURN><RETURN_CODE>0</RETURN_CODE></REQUEST_RETURN>'))]);
+
         $this->post($url,array_merge($data,['replace_metadata'=>1,'carrier_title'=>'Corrected Carrier']))->assertOk();
         $current=DB::table('edm_archive_order_metadata')->where('order_id',$order->id)->first();
         $history=DB::table('edm_archive_order_metadata_history')->where('order_id',$order->id)->first();
