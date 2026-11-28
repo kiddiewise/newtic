@@ -25,7 +25,9 @@ final class EdmStatusMonitor
                     ->orWhereNull('a.last_lookup_state')
                     ->orWhereIn('a.last_lookup_state',['unconfirmed','identity_conflict'])
                     ->orWhereIn('a.last_portal_state',['packaging','sending','waiting_gib','waiting_system','waiting_application'])
-                    ->orWhere(fn($p)=>$p->where('a.profile','EARSIVFATURA')->where('a.last_portal_state','send_succeeded')->whereNotExists(fn($d)=>$d->selectRaw('1')->from('edm_order_documents as x')->whereColumn('x.attempt_id','a.id')->whereColumn('x.account_revision','a.account_revision')->where('x.format','xml')->where('x.signature_present',true)))
+                    ->orWhere(fn($p)=>$p->where('a.profile','EARSIVFATURA')->where('a.last_portal_state','send_succeeded')->where(fn($d)=>$d->whereNotExists(fn($x)=>$x->selectRaw('1')->from('edm_order_documents as x')->whereColumn('x.attempt_id','a.id')->whereColumn('x.account_revision','a.account_revision')->where('x.format','xml')->where('x.signature_present',true))
+                        ->orWhereNotExists(fn($x)=>$x->selectRaw('1')->from('edm_order_document_checks as x')->whereColumn('x.attempt_id','a.id')->whereColumn('x.account_revision','a.account_revision')->where('x.format','xml')->where('x.state','matched'))
+                        ->orWhereNotExists(fn($x)=>$x->selectRaw('1')->from('edm_order_document_checks as x')->whereColumn('x.attempt_id','a.id')->whereColumn('x.account_revision','a.account_revision')->where('x.format','pdf')->where('x.state','matched'))))
                     ->orWhereExists(fn($s)=>$s->selectRaw('1')->from('edm_order_send_requests as r')
                         ->whereColumn('r.attempt_id','a.id')->whereIn('r.state',['transport_started','accepted_for_processing','unconfirmed'])
                         ->where(fn($p)=>$p->whereNull('a.last_portal_state')->orWhereIn('a.last_portal_state',['draft','unknown'])));

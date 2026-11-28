@@ -50,6 +50,13 @@ final class InvoiceCenterController extends Controller
             ->select('q.id','q.order_id','q.state','q.diagnostic','o.order_number')->latest('q.id')->limit(30)->get();
         $auto=(bool)$account?->auto_invoice; $shippingVat=$account?->shipping_vat_rate;
         $archiveMetadata=DB::table('edm_archive_order_metadata')->whereIn('order_id',$pending->getCollection()->pluck('id'))->select('order_id','series','confirmed_at','buyer_classification')->get()->keyBy('order_id');
+        $typeDecisions=[];
+        if ($account&&$revision!==null) {
+            foreach (\App\Models\Order::query()->whereIn('id',$pending->getCollection()->pluck('id'))->get() as $candidate) {
+                $decision=\App\Services\Invoices\EdmOrderTypeRouter::current($candidate,$account);
+                if ($decision) $typeDecisions[$candidate->id]=$decision;
+            }
+        }
         $archiveCurrent=[];
         if ($account && $archiveMetadata->isNotEmpty()) {
             foreach (\App\Models\Order::query()->whereIn('id',$archiveMetadata->keys())->get() as $reserved) {
@@ -68,7 +75,7 @@ final class InvoiceCenterController extends Controller
         $documents=DB::table('edm_order_documents')->whereIn('attempt_id',$attemptIds)->where('account_revision',$revision)->select('attempt_id','format','byte_count','signature_present')->get()->groupBy('attempt_id');
         $documentChecks=DB::table('edm_order_document_checks')->whereIn('attempt_id',$attemptIds)->where('account_revision',$revision)->get()->groupBy('attempt_id');
         $sendRequests=DB::table('edm_order_send_requests')->whereIn('attempt_id',$attemptIds)->where('account_revision',$revision)->select('attempt_id','state','diagnostic')->get()->keyBy('attempt_id');
-        return response()->view('admin.invoices.index',compact('documents','documentChecks','sendRequests','rows','counts','filter','pending','dispatches','auto','shippingVat','dispatchReady','canQueue','archiveMetadata','archiveCurrent','archiveLoadReady','archiveFinalReady','archiveAuto','archiveAutoFinal','archiveAutoRequests'))
+        return response()->view('admin.invoices.index',compact('documents','documentChecks','sendRequests','rows','counts','filter','pending','dispatches','auto','shippingVat','dispatchReady','canQueue','archiveMetadata','archiveCurrent','archiveLoadReady','archiveFinalReady','archiveAuto','archiveAutoFinal','archiveAutoRequests','typeDecisions'))
             ->header('Cache-Control','private, no-store, max-age=0');
     }
 

@@ -46,7 +46,7 @@ final class EdmArchiveOrderCandidate
                 ||$evidence['series']!==$row->series
                 ||!\App\Models\User::query()->whereKey($evidence['actor'])->where('is_admin',true)->exists()
                 ||$metadata['seller_id']!==EdmSandboxSmokeFixture::IDENTIFIER
-                ||$metadata['synthetic_anonymous']!==true))
+                ||($metadata['synthetic_anonymous']!==true&&($evidence['automation_revision']??null)!==null)))
                 throw new DomainException('ARCHIVE_ORDER_EVIDENCE_CHANGED');
             if ($provider&&($evidence['automation_revision']??null)!==null)
                 EdmArchiveAutomation::assertClaim($order,$account,$evidence['automation_revision'],$evidence['metadata_digest']);
@@ -81,7 +81,7 @@ final class EdmArchiveOrderCandidate
                 $method,$method==='ODEMEARACISI'?'PAYTR':null,$paid,$dispatch,$metadata['carrier_vkn'],
                 $metadata['carrier_title'],$row->series,$anonymous,$provider);
             if ($provider) {
-                $fields=EdmArchiveOrderLoad::fields($draft->uuid,$candidate['xml'],$candidate['header'],$row->series);
+                $fields=EdmArchiveOrderLoad::fields($draft->uuid,$candidate['xml'],$candidate['header'],$row->series,$buyerId);
                 $json=json_encode($fields,JSON_THROW_ON_ERROR);
                 if (strlen($json)>2*1024*1024) throw new DomainException('ARCHIVE_ORDER_PAYLOAD_SIZE');
                 $draft->order_id=$order->id;

@@ -59,6 +59,9 @@ final class EdmOrderSend
         self::assertCurrentAmounts($order,$draft);
         if (DB::table('edm_order_send_requests')->where('attempt_id',$id)->exists()) throw new DomainException('SEND_ALREADY_RESERVED');
         if ($archive) {
+            $buyer=EdmArchiveOrderLoad::buyer($attempt,$a);
+            if ($buyer!=='11111111111'&&EdmOrderArchivePreflight::documentType($client->taxpayer($a->username,$a->password,$buyer))!=='archive_candidate')
+                throw new DomainException('ARCHIVE_SEND_BUYER_CHANGED');
             $checks=(new EdmOrderDocuments)->refresh($id,$client);
             if (($checks['xml']??null)!=='matched'||($checks['pdf']??null)!=='matched') throw new DomainException('ARCHIVE_SEND_DOCUMENTS');
             $status=$client->corroborateArchiveOrderStatus($id);

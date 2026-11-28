@@ -25,8 +25,9 @@ final class EdmArchiveOrderLoad
                 ->whereIn('format',['xml','pdf'])->distinct()->count('format')===2;
     }
 
-    public static function fields(string $uuid,string $xml,array $header,string $series): array
+    public static function fields(string $uuid,string $xml,array $header,string $series,string $buyerId='11111111111'): array
     {
+        if (!preg_match('/^[0-9]{10,11}$/D',$buyerId)) throw new DomainException('ARCHIVE_ORDER_BUYER_ID');
         $details=$header['INTERNETSALESDETAILS'];
         unset($details['odemeTarihiSpecified']);
         $details['odemeTarihi']=substr($details['odemeTarihi'],0,10);
@@ -36,12 +37,12 @@ final class EdmArchiveOrderLoad
         $f=EdmSandboxSmokeFixture::class;
         $email=EdmArchiveSmokeFixture::EMAIL;
         return ['INVOICE'=>['UUID'=>$uuid,'ID'=>UblSaleCandidate::EDM_SERIAL_SENTINEL,'HEADER'=>[
-            'SENDER'=>$f::IDENTIFIER,'RECEIVER'=>'11111111111','FROM'=>$f::GB,'TO'=>$email,
+            'SENDER'=>$f::IDENTIFIER,'RECEIVER'=>$buyerId,'FROM'=>$f::GB,'TO'=>$email,
             'INTERNETSALES'=>'true','EARCHIVE'=>'true','INTERNETSALESDETAILS'=>$details,
             'INVOICESERIAL_REQUESTED'=>$series,'EARCHIVE_REPORT_SENDDATE'=>'0001-01-01','CANCEL_EARCHIVE_REPORT_SENDDATE'=>'0001-01-01',
         ],'CONTENT'=>base64_encode($xml)],
             'SENDER'=>['vkn'=>$f::IDENTIFIER,'alias'=>$f::GB],
-            'RECEIVER'=>['vkn'=>'11111111111','alias'=>$email],'GENERATEINVOICEIDONLOAD'=>'true'];
+            'RECEIVER'=>['vkn'=>$buyerId,'alias'=>$email],'GENERATEINVOICEIDONLOAD'=>'true'];
     }
 
     public function submit(int $orderId,int $actor,array $sellerDetails,EdmTestClient $client,?string $autoRevision=null,?string $autoDigest=null): array
@@ -52,16 +53,16 @@ final class EdmArchiveOrderLoad
             throw new DomainException('ARCHIVE_ORDER_NOT_READY');
         $order=Order::query()->findOrFail($orderId);
         $row=DB::table('edm_archive_order_metadata')->where('order_id',$orderId)->first();
-        if (!$row||!EdmArchiveOrderMetadata::verified($order,$a)||$row->buyer_classification!=='archive_test_anonymous'
+        if (!$row||!EdmArchiveOrderMetadata::verified($order,$a)||!in_array($row->buyer_classification,['archive_test_anonymous','archive_candidate'],true)
             ||DB::table('invoice_preparations')->where('order_id',$orderId)->exists()
             ||DB::table('invoice_dispatch_requests')->where('order_id',$orderId)->exists())
             throw new DomainException('ARCHIVE_ORDER_METADATA_UNVERIFIED');
         if ($autoRevision!==null) EdmArchiveAutomation::assertClaim($order,$a,$autoRevision,$autoDigest??'');
         $meta=json_decode(Crypt::decryptString($row->metadata_ciphertext),true,512,JSON_THROW_ON_ERROR);
-        if (($meta['seller_id']??null)!==EdmSandboxSmokeFixture::IDENTIFIER||($meta['synthetic_anonymous']??null)!==true)
+        if (($meta['seller_id']??null)!==EdmSandboxSmokeFixture::IDENTIFIER||!is_bool($meta['synthetic_anonymous']??null)||($autoRevision!==null&&!$meta['synthetic_anonymous']))
             throw new DomainException('ARCHIVE_ORDER_TEST_IDENTITY');
-        $p=(new EdmOrderArchivePreflight)->inspect($order,$a,$client,$meta['seller_id'],true,$meta+['confirm_metadata'=>true]);
-        if ($p['type']!=='archive_test_anonymous'||!$p['internet_details_prepared']||$p['checks']['amounts']!=='ok'
+        $p=(new EdmOrderArchivePreflight)->inspect($order,$a,$client,$meta['seller_id'],$meta['synthetic_anonymous'],$meta+['confirm_metadata'=>true]);
+        if ($p['type']!==$row->buyer_classification||!$p['internet_details_prepared']||$p['checks']['amounts']!=='ok'
             ||$p['checks']['recipient_details']!=='ok'||$p['checks']['payment_evidence']!=='ok'||!in_array($row->series,$p['series'],true))
             throw new DomainException('ARCHIVE_ORDER_PREFLIGHT');
         $company=$client->company($a->username,$a->password,$meta['seller_id']);
@@ -74,6 +75,26 @@ final class EdmArchiveOrderLoad
             'revision'=>$a->revision,'metadata_digest'=>hash('sha256',$row->metadata_ciphertext),'series'=>$row->series,'actor'=>$actor,'automation_revision'=>$autoRevision,
         ]);
         return $client->loadReservedArchiveOrder($r['attempt_id']);
+    }
+
+    /** Read the exact originally reserved buyer without using mutable order fields. */
+    public static function buyer(EdmSubmissionAttempt $attempt,EdmSetting $account): string
+    {
+        $row=DB::table('edm_archive_order_loads')->where('attempt_id',$attempt->id)
+            ->where('account_revision',$account->revision)->first();
+        if (!$row||$attempt->profile!=='EARSIVFATURA'||$attempt->account_revision!==$account->revision)
+            throw new DomainException('ARCHIVE_ORDER_BUYER_SCOPE');
+        $json=Crypt::decryptString($row->payload_ciphertext);
+        if (!hash_equals($attempt->payload_sha256,hash('sha256',$json))) throw new DomainException('ARCHIVE_ORDER_PAYLOAD_DIGEST');
+        $data=json_decode($json,true,512,JSON_THROW_ON_ERROR);
+        $id=$data['RECEIVER']['vkn']??null;
+        if (!is_string($id)||!preg_match('/^[0-9]{10,11}$/D',$id)
+            ||($data['INVOICE']['HEADER']['RECEIVER']??null)!==$id
+            ||($data['INVOICE']['UUID']??null)!==$attempt->uuid
+            ||($data['RECEIVER']['alias']??null)!==EdmArchiveSmokeFixture::EMAIL
+            ||($data['INVOICE']['HEADER']['TO']??null)!==EdmArchiveSmokeFixture::EMAIL)
+            throw new DomainException('ARCHIVE_ORDER_BUYER_ID');
+        return $id;
     }
 
     /** Verify immutable context before claiming the only transport attempt. */
