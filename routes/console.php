@@ -332,7 +332,7 @@ Artisan::command('edm:archive-trial-summary',function(){
     $diagnostic=$row?->diagnostic;
     $code=is_string($diagnostic)&&preg_match('/^Lookup: (EDM_[0-9]{1,6})$/D',$diagnostic,$m)?$m[1]:null;
     $this->line(json_encode([
-        'draft'=>$state,'status'=>$matched($row?->status_query),'xml'=>$matched($row?->xml_query),
+        'draft'=>$state,'status'=>$row?->status_query==='matched_via_xml'?'matched_via_xml':$matched($row?->status_query),'xml'=>$matched($row?->xml_query),
         'pdf'=>$matched($row?->pdf_query),'code'=>$code,
     ],JSON_THROW_ON_ERROR));
     return 0;
