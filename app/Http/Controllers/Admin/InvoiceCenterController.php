@@ -147,6 +147,18 @@ final class InvoiceCenterController extends Controller
                 $r['metadata_saved']=true;
             } else $r=$service->inspect($order,$a,$client,$data['seller_id'],$request->boolean('anonymous_test'),$metadata);
         }
+        catch(\DomainException $e) {
+            $message=match($e->getMessage()) {
+                'ARCHIVE_METADATA_CONFIRMATION','ARCHIVE_METADATA_ALREADY_CONFIRMED'=>'Hazırlık kayıt onayı eksik veya önceki kayıt mevcut.',
+                'ARCHIVE_METADATA_CHANGED'=>'Sipariş veya hazırlık bilgileri değişti. Yeniden kontrol edin.',
+                'ARCHIVE_METADATA_ACCOUNT_CHANGED'=>'EDM hesabı veya mağaza alan adı değişmiş; önceki hazırlık bu hesaba taşınamaz.',
+                'ARCHIVE_EXISTING_INVOICE'=>'Bu sipariş için bir fatura işlemi mevcut. Yeni hazırlık kaydedilmedi.',
+                'ARCHIVE_AMOUNTS_UNVERIFIED'=>'Sipariş tutarları veya KDV bilgileri doğrulanamadı.',
+                'ARCHIVE_METADATA_UNVERIFIED'=>'Alıcı, seri, ödeme veya sevk bilgileri doğrulanamadı.',
+                default=>'Sipariş ön kontrolü doğrulanamadı.',
+            };
+            return redirect()->route('admin.invoices.index')->withErrors(['invoice'=>$message.' Fatura gönderilmedi.']);
+        }
         catch(Throwable) {return redirect()->route('admin.invoices.index')->withErrors(['invoice'=>'Sipariş ön kontrolü doğrulanamadı. Fatura gönderilmedi.']);}
         return response()->view('admin.invoices.order-preflight',['result'=>$r,'orderNumber'=>$order->order_number])
             ->header('Cache-Control','private, no-store, max-age=0');
