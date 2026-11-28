@@ -13,8 +13,8 @@
   </form>
   <form method="POST" action="{{ route('admin.invoices.settings') }}" class="admin-form">@csrf
     <input type="hidden" name="auto_invoice" value="0">
-    <label class="admin-check"><input type="checkbox" name="auto_invoice" value="1" @checked($auto)> Sipariş tamamlandığında otomatik fatura oluştur</label>
-    <p>Varsayılan manuel. Otomatik seçim etkinleştirildikten sonraki tamamlanma kayıtlarına uygulanır; önceki siparişleri topluca işlemez.</p>
+    <label class="admin-check"><input type="checkbox" name="auto_invoice" value="1" @checked($auto)> Sipariş tamamlandığında otomatik belge türü kontrolü ve doğrulanmış e-Fatura test taslağı</label>
+    <p>Varsayılan manuel. Otomatik seçim yalnızca etkinleştirmeden sonra tamamlanan sentetik test siparişlerine uygulanır. Belirsiz veya farklı alıcı rotası otomatik gönderilmez. e-Arşiv için ayrı otomasyon ayarı ve doğrulanmış sevk bilgileri gerekir.</p>
     <label>Kargo KDV oranı<select name="shipping_vat_rate"><option value="">Belirlenmedi</option>@foreach([1,10,20] as $rate)<option value="{{ $rate }}" @selected((int)$shippingVat===$rate)>%{{ $rate }}</option>@endforeach</select></label>
     <button type="submit" class="admin-secondary">Ayarları kaydet</button>
   </form>
@@ -56,7 +56,7 @@
   <div class="admin-form">
     <label>Kargo KDV oranı (gerekirse)<select name="shipping_rate" form="invoice-bulk"><option value="">Kayıtlı oranı kullan</option>@foreach([1,10,20] as $rate)<option value="{{ $rate }}">%{{ $rate }}</option>@endforeach</select></label>
     <label>Eksik ürün KDV oranı (eski siparişler)<select name="missing_product_rate" form="invoice-bulk"><option value="">Yalnızca kayıtlı ürün oranlarını kullan</option>@foreach([1,10,20] as $rate)<option value="{{ $rate }}">%{{ $rate }}</option>@endforeach</select></label>
-    <p>Mevcut fatura oluşturma akışı e-Fatura test taslağıdır. e-Arşiv için sipariş ön kontrolünü ve doğrulanmış test yükleme seçeneğini kullanın.</p>
+    <p>Toplu oluşturma, doğrulanmış EDM örnek kimliğiyle yapılan ayrı e-Fatura teknik provasıdır; alıcının gerçek faturasını oluşturmaz. e-Arşiv için sipariş ön kontrolünü ve doğrulanmış test yükleme seçeneğini kullanın.</p>
     <p>Seçim yalnızca KDV bilgisi boş ürün satırlarını tamamlar. Mevcut oranları değiştirmez. Farklı oranlı eski ürünler için siparişleri ayrı ayrı kontrol edin.</p>
     <button class="admin-primary" type="submit" form="invoice-bulk" @disabled(!$canQueue||$pending->isEmpty())>Seçilen faturaları oluştur</button>
   </div>
@@ -64,6 +64,9 @@
     <article style="padding:12px 0;border-bottom:1px solid var(--admin-border,#ddd)">
       <label class="admin-check"><input type="checkbox" name="orders[]" value="{{ $order->id }}" form="invoice-bulk" @disabled(isset($archiveMetadata[$order->id]))> {{ $order->order_number }} · {{ $order->statusLabel() }}</label>
       <div class="admin-detail-line"><a href="{{ route('admin.orders.show',$order) }}">Siparişi aç</a><strong>{{ number_format($order->total_cents/100,2,',','.') }} TL</strong></div>
+      @if(isset($typeDecisions[$order->id]))
+        <p role="status">Otomatik belge türü: {{ ['einvoice'=>'e-Fatura','archive_candidate'=>'e-Arşiv adayı','unknown'=>'Doğrulanamadı'][$typeDecisions[$order->id]->document_type] ?? 'Bilinmiyor' }} · {{ ['einvoice_test_ready'=>'Test rotası doğrulandı','einvoice_route_unverified'=>'Bu alıcının test rotası henüz doğrulanmadı','archive_identity_review'=>'Kimlikli e-Arşiv rotası inceleme bekliyor','archive_metadata_required'=>'e-Arşiv ödeme/sevk onayı gerekiyor','identity_required'=>'Kimlik bilgisi eksik veya geçersiz','taxpayer_unverified'=>'Mükellefiyet doğrulanamadı'][$typeDecisions[$order->id]->route_state] ?? 'Kontrol gerekli' }}</p>
+      @endif
       @if(isset($archiveMetadata[$order->id]))
         <p role="status">e-Arşiv hazırlığı kaydedildi · Seri {{ $archiveMetadata[$order->id]->series }}. e-Fatura yüklemesi kapalı.</p>
         @if($archiveCurrent[$order->id] ?? false)
