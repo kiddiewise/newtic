@@ -16,7 +16,7 @@ final class EdmCustomerTestDocuments
     {
         [$account,$attempt,$draft,$order]=EdmOrderDocuments::context($attemptId);
         if ($attempt->profile!=='EARSIVFATURA'||!$order->user_id||$order->status==='cancelled'
-            ||$attempt->last_lookup_state!=='matched'||$attempt->last_portal_state!=='draft'
+            ||!in_array($attempt->last_lookup_state,['matched','matched_via_xml'],true)||$attempt->last_portal_state!=='draft'
             ||!EdmArchiveOrderMetadata::verified($order,$account))
             throw new DomainException('CUSTOMER_TEST_DOCUMENT_SCOPE');
         $docs=DB::table('edm_order_documents')->where('attempt_id',$attemptId)
