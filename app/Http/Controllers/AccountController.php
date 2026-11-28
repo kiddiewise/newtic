@@ -132,7 +132,7 @@ class AccountController extends Controller
         $file=\App\Services\Invoices\EdmCustomerTestDocuments::download($order->id,$request->user()->id,$format);
         return response($file['bytes'],200,[
             'Content-Type'=>$format==='pdf'?'application/pdf':'application/xml',
-            'Content-Disposition'=>'attachment; filename="NEWTIC-TEST-TASLAK-'.$file['number'].'.'.$format.'"',
+            'Content-Disposition'=>'attachment; filename="NEWTIC-TEST-'.($file['final']?'NIHAI':'TASLAK').'-'.$file['number'].'.'.$format.'"',
             'Cache-Control'=>'private, no-store, max-age=0','X-Content-Type-Options'=>'nosniff',
             'Content-Security-Policy'=>"sandbox; default-src 'none'",
         ]);
