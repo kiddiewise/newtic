@@ -322,10 +322,40 @@ final class EdmSubmissionJournalTest extends TestCase
         $this->assertDatabaseHas('edm_sandbox_trials',['uuid'=>$f::UUID,'status_query'=>'matched_via_xml']);
         $this->assertDatabaseHas('edm_sandbox_documents',['uuid'=>$f::UUID,'format'=>'xml','sha256'=>hash('sha256',$draftXml)]);
         $this->assertDatabaseHas('edm_archive_final_trials',['uuid'=>$f::UUID,'final_xml_sha256'=>hash('sha256',$finalXml)]);
+        $url=route('admin.edm.archive.final.download',['format'=>'xml']);
+        $this->get($url)->assertRedirect(route('admin.login'));
+        $this->actingAs(\App\Models\User::factory()->create())->get($url)->assertForbidden();
+        $admin=\App\Models\User::factory()->create();$admin->forceFill(['is_admin'=>true])->save();
+        $this->actingAs($admin)->get(route('admin.edm.edit'))->assertOk()->assertSee('NEWTIC e-Arşiv nihai test takibi')->assertSee('Nihai test XML indir');
+        $this->assertSame($finalXml,$this->get($url)->assertOk()->getContent());
+        $this->post(route('admin.edm.archive.final.refresh'))->assertSessionHasNoErrors();
+
         $client->runArchiveSmokeFinalSend('SEND-ONE-SYNTHETIC-ARCHIVE-DRAFT');
         $this->assertSame(1,Http::recorded(fn($r)=>$r->hasHeader('SOAPAction','SendInvoiceRequest'))->count());
         Http::assertNotSent(fn($r)=>$r->hasHeader('SOAPAction','LoadInvoiceRequest'));
         $this->assertDatabaseCount('orders',0);
+    }
+
+    public function test_status_monitor_is_bounded_read_only_and_skips_other_accounts_and_live_orders(): void
+    {
+        config(['app.url'=>\App\Services\Invoices\EdmSandboxSmokeFixture::STAGING_URL,'newtic.checkout_test_mode'=>true]);
+        $old=$this->claim($this->draft(),$this->account());
+        $a=$this->account();
+        $draft=$this->draft();$attempt=$this->claim($draft,$a);
+        $liveDraft=$this->draft();$live=$this->claim($liveDraft,$a);
+        Order::findOrFail($liveDraft->order_id)->forceFill(['is_test'=>false])->save();
+        $fresh=$this->claim($this->draft(),$a);$fresh->forceFill(['last_lookup_at'=>now()])->save();
+        $expired=$this->claim($this->draft(),$a);$expired->forceFill(['created_at'=>now()->subDays(8)])->save();
+        $other=$this->claim($this->draft(),$a);
+        $this->statusSequence('<INVOICE_STATUS UUID="'.$draft->uuid.'" ID="A012026000000305"><HEADER><EARCHIVE>false</EARCHIVE></HEADER><STATUS>SEND - SUCCEED</STATUS><DIRECTION>OUT</DIRECTION></INVOICE_STATUS>');
+        $monitor=new \App\Services\Invoices\EdmStatusMonitor;
+        $this->assertSame(['checked'=>1,'failed'=>0,'final_checked'=>false],$monitor->run(new EdmTestClient,1));
+        $this->assertSame('send_succeeded',$attempt->fresh()->last_portal_state);
+        foreach ([$old,$live,$expired,$other] as $row) $this->assertNull($row->fresh()->last_lookup_at);
+        config(['newtic.checkout_test_mode'=>false]);
+        $this->assertSame(['checked'=>0,'failed'=>0,'final_checked'=>false],$monitor->run(new EdmTestClient));
+        Http::assertSentCount(3);
+        Http::assertNotSent(fn($r)=>$r->hasHeader('SOAPAction','LoadInvoiceRequest')||$r->hasHeader('SOAPAction','SendInvoiceRequest'));
     }
 
     public function test_archive_trial_summary_is_redacted_and_read_only(): void

@@ -27,12 +27,16 @@ final class EdmSettingsController extends Controller
         $archiveScope=\App\Services\Invoices\EdmStoreScope::sandboxOrders()
             && \App\Services\Invoices\EdmStoreScope::website()===\App\Services\Invoices\EdmSandboxSmokeFixture::STAGING_URL;
         $archiveUuid=$archiveScope ? \App\Services\Invoices\EdmArchiveSmokeFixture::UUID : null;
-        $archiveTrial=null;
+        $archiveTrial=null;$archiveFinal=null;
         if (rtrim((string)config('app.url'),'/')===\App\Services\Invoices\EdmSandboxSmokeFixture::STAGING_URL && $settings?->revision) {
             $trials=DB::table('edm_sandbox_trials')->where('account_revision',$settings->revision)
                 ->select('uuid','issue_date','load_status','diagnostic','fault_hints','allocated_invoice_id','status_query','xml_query','pdf_query')
                 ->orderBy('created_at')->get();
-            if ($archiveScope) $archiveTrial=$trials->firstWhere('uuid',$archiveUuid);
+            if ($archiveScope) {
+                $archiveTrial=$trials->firstWhere('uuid',$archiveUuid);
+                $archiveFinal=DB::table('edm_archive_final_trials')->where('uuid',$archiveUuid)->where('account_revision',$settings->revision)
+                    ->select('invoice_id','send_state','diagnostic','portal_state','archive_flag_conflict','status_diagnostic','xml_diagnostic','pdf_diagnostic','signature_present','final_xml_sha256','final_pdf_sha256','checked_at')->first();
+            }
             foreach ($trials as $trial) {
                 $details=\App\Services\Invoices\EdmStoredFault::read($trial->uuid,$settings);
                 if ($details) $faultDetails[$trial->uuid]=$details;
@@ -41,7 +45,7 @@ final class EdmSettingsController extends Controller
                 ->select('uuid','format','byte_count')->get()->groupBy('uuid');
         }
         return response()->view('admin.edm-settings', [
-            'archiveUuid'=>$archiveUuid,'archiveTrial'=>$archiveTrial,
+            'archiveUuid'=>$archiveUuid,'archiveTrial'=>$archiveTrial,'archiveFinal'=>$archiveFinal,
             'sandboxTrials'=>$trials,'sandboxDocuments'=>$documents,'sandboxFaultDetails'=>$faultDetails,
             'lookup'=>$lookup,'lookupKind'=>$kind,
             'configured'=>$settings?->configured() ?? false,
@@ -60,6 +64,33 @@ final class EdmSettingsController extends Controller
             return redirect()->route('admin.edm.edit')->withErrors(['edm'=>'e-Arşiv durum veya belge eşleşmesi henüz tamamlanmadı. Yalnızca belge sorgusunu tekrarlayın; yeniden yükleme yapmayın.']);
         }
         return redirect()->route('admin.edm.edit')->with('success','e-Arşiv durumu, XML ve PDF eşleşti. Bu sonuç nihai mali gönderim onayı değildir.');
+    }
+
+    public function refreshArchiveFinal(EdmTestClient $client): RedirectResponse
+    {
+        try {$r=$client->refreshArchiveSmokeFinalStatus();}
+        catch(Throwable){return redirect()->route('admin.edm.edit')->withErrors(['edm'=>'Nihai test sonucu doğrulanamadı. Tekrar gönderim yapılmadı.']);}
+        return redirect()->route('admin.edm.edit')->with('success','Nihai test sonucu sorgulandı. Güncel durum ve belge bilgileri aşağıda gösteriliyor.');
+    }
+
+    public function downloadArchiveFinal(string $format): Response
+    {
+        abort_unless(in_array($format,['xml','pdf'],true)&&\App\Services\Invoices\EdmStoreScope::sandboxOrders()
+            &&\App\Services\Invoices\EdmStoreScope::website()===\App\Services\Invoices\EdmSandboxSmokeFixture::STAGING_URL,404);
+        $account=EdmSetting::query()->find(1);
+        abort_unless($account?->configured()&&$account->revision&&$account->probe_status==='ok',404);
+        $row=DB::table('edm_archive_final_trials')->where('uuid',\App\Services\Invoices\EdmArchiveSmokeFixture::UUID)
+            ->where('account_revision',$account->revision)->where('portal_state','send_succeeded')->where('signature_present',true)->first();
+        abort_unless($row&&$row->final_xml_sha256&&$row->final_pdf_sha256&&preg_match('/^[A-Z0-9]{3}[0-9]{13}$/D',$row->invoice_id),404);
+        try {$bytes=base64_decode(\Illuminate\Support\Facades\Crypt::decryptString($row->{'final_'.$format.'_ciphertext'}),true);}
+        catch(Throwable){abort(404);}
+        abort_unless(is_string($bytes)&&hash_equals($row->{'final_'.$format.'_sha256'},hash('sha256',$bytes)),404);
+        return response($bytes,200,[
+            'Content-Type'=>$format==='pdf'?'application/pdf':'application/xml',
+            'Content-Disposition'=>'attachment; filename="NEWTIC-NIHAI-TEST-'.$row->invoice_id.'.'.$format.'"',
+            'Cache-Control'=>'private, no-store, max-age=0','X-Content-Type-Options'=>'nosniff',
+            'Content-Security-Policy'=>"sandbox; default-src 'none'",
+        ]);
     }
 
     public function downloadSandboxDocument(string $uuid,string $format): Response
