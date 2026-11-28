@@ -329,12 +329,12 @@ final class EdmSubmissionJournalTest extends TestCase
         $draftXml=str_replace(\App\Services\Invoices\UblSaleCandidate::EDM_SERIAL_SENTINEL,$number,$c['xml']);
         $finalXml=str_replace('</Invoice>','<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"/></Invoice>',$draftXml);
         $this->assertNotSame($draftXml,$finalXml);
-        $sent=false;$signedAvailable=false;
+        $sent=false;$signedAvailable=false;$pdfVersion='final';
         DB::table('edm_sandbox_trials')->insert(['uuid'=>$f::UUID,'account_revision'=>$a->revision,'issue_date'=>'2026-11-28',
             'xml_sha256'=>$c['xml_sha256'],'request_sha256'=>$c['request_sha256'],'series_warnings'=>0,'recipient_warnings'=>0,
             'load_status'=>'draft_acknowledged','allocated_invoice_id'=>$number,'created_at'=>now(),'updated_at'=>now()]);
         Http::preventStrayRequests();
-        Http::fake([EdmTestClient::ENDPOINT=>function($request)use($f,$seller,$number,$draftXml,$finalXml,&$sent,&$signedAvailable){
+        Http::fake([EdmTestClient::ENDPOINT=>function($request)use($f,$seller,$number,$draftXml,$finalXml,&$sent,&$signedAvailable,&$pdfVersion){
             $method=$request->header('SOAPAction')[0];
             if ($method==='SendInvoiceRequest') {
                 $this->assertFalse($sent);
@@ -349,7 +349,7 @@ final class EdmSubmissionJournalTest extends TestCase
                 'LoginRequest'=>'<SESSION_ID>fixture-session</SESSION_ID>',
                 'LogoutRequest'=>'<REQUEST_RETURN><RETURN_CODE>0</RETURN_CODE></REQUEST_RETURN>',
                 'GetInvoiceStatusRequest'=>'<INVOICE_STATUS UUID="'.$f::UUID.'" ID="'.$number.'"><HEADER><EARCHIVE>false</EARCHIVE><PROFILEID>EARSIVFATURA</PROFILEID></HEADER><STATUS>'.($sent?'SEND - SUCCEED':'LOAD - SUCCEED').'</STATUS><DIRECTION>OUT</DIRECTION></INVOICE_STATUS>',
-                'GetInvoiceRequest'=>'<INVOICE UUID="'.$f::UUID.'" ID="'.$number.'"><HEADER><SENDER>'.$seller::IDENTIFIER.'</SENDER><RECEIVER>11111111111</RECEIVER><PROFILEID>EARSIVFATURA</PROFILEID></HEADER><CONTENT>'.base64_encode(str_contains($request->body(),'<INVOICE_CONTENT_TYPE>XML</INVOICE_CONTENT_TYPE>')?($sent&&$signedAvailable&&str_contains($request->body(),'<ISARCHIVED>true</ISARCHIVED>')?$finalXml:$draftXml):"%PDF-1.4\n".($sent?'final':'draft')."\n%%EOF\n").'</CONTENT></INVOICE>',
+                'GetInvoiceRequest'=>'<INVOICE UUID="'.$f::UUID.'" ID="'.$number.'"><HEADER><SENDER>'.$seller::IDENTIFIER.'</SENDER><RECEIVER>11111111111</RECEIVER><PROFILEID>EARSIVFATURA</PROFILEID></HEADER><CONTENT>'.base64_encode(str_contains($request->body(),'<INVOICE_CONTENT_TYPE>XML</INVOICE_CONTENT_TYPE>')?($sent&&$signedAvailable&&str_contains($request->body(),'<ISARCHIVED>true</ISARCHIVED>')?$finalXml:$draftXml):"%PDF-1.4\n".($sent?$pdfVersion:'draft')."\n%%EOF\n").'</CONTENT></INVOICE>',
                 'SendInvoiceRequest'=>'<REQUEST_RETURN><RETURN_CODE>0</RETURN_CODE></REQUEST_RETURN><INVOICE UUID="'.$f::UUID.'" ID="'.$number.'"/>',
                 default=>throw new \RuntimeException('Unexpected SOAP operation'),
             };
@@ -378,6 +378,11 @@ final class EdmSubmissionJournalTest extends TestCase
         $this->assertDatabaseHas('edm_sandbox_trials',['uuid'=>$f::UUID,'status_query'=>'matched_via_xml']);
         $this->assertDatabaseHas('edm_sandbox_documents',['uuid'=>$f::UUID,'format'=>'xml','sha256'=>hash('sha256',$draftXml)]);
         $this->assertDatabaseHas('edm_archive_final_trials',['uuid'=>$f::UUID,'final_xml_sha256'=>hash('sha256',$finalXml)]);
+        $pdfVersion='regenerated';
+        $result=$client->refreshArchiveSmokeFinalStatus();
+        $this->assertTrue($result['final_artifacts_matched']);
+        $this->assertDatabaseHas('edm_archive_final_trials',['uuid'=>$f::UUID,'final_pdf_sha256'=>hash('sha256',"%PDF-1.4\nfinal\n%%EOF\n")]);
+        $this->assertDatabaseHas('edm_archive_final_observations',['uuid'=>$f::UUID,'pdf_sha256'=>hash('sha256',"%PDF-1.4\nregenerated\n%%EOF\n")]);
         $url=route('admin.edm.archive.final.download',['format'=>'xml']);
         $this->get($url)->assertRedirect(route('admin.login'));
         $this->actingAs(\App\Models\User::factory()->create())->get($url)->assertForbidden();
@@ -1294,14 +1299,8 @@ final class EdmSubmissionJournalTest extends TestCase
         $router=new \App\Services\Invoices\EdmOrderTypeRouter;
         try {$dispatch->enqueue($o->id,null,null,'auto');$this->fail('Unclassified order auto-selected');}catch(DomainException){}
         $o->forceFill(['invoice_type'=>'individual','billing_tckn'=>null])->save();
-        Http::preventStrayRequests();Http::fake();
-        $result=$router->inspect($o,$account->fresh(),new EdmTestClient);
-        $this->assertSame('archive_metadata_required',$result->route_state);
-        Http::assertNothingSent();
-        try {$dispatch->enqueue($o->id,null,null,'auto');$this->fail('Archive candidate auto-selected as e-invoice');}catch(DomainException){}
+        Http::preventStrayRequests();
         $f=\App\Services\Invoices\EdmSandboxSmokeFixture::class;
-        $o->forceFill(['invoice_type'=>'corporate','tax_number'=>$f::IDENTIFIER,'company_title'=>'Fixture','tax_office'=>'Esenler'])->save();
-        $this->assertNull($router::current($o,$account->fresh()));
         Http::fake([EdmTestClient::ENDPOINT=>function($request)use($f){
             $m=$request->header('SOAPAction')[0];
             $body=match($m){
@@ -1312,6 +1311,12 @@ final class EdmSubmissionJournalTest extends TestCase
             };
             return Http::response($this->soap(substr($m,0,-7),$body));
         }]);
+        $result=$router->inspect($o,$account->fresh(),new EdmTestClient);
+        $this->assertSame('archive_metadata_required',$result->route_state);
+        Http::assertNothingSent();
+        try {$dispatch->enqueue($o->id,null,null,'auto');$this->fail('Archive candidate auto-selected as e-invoice');}catch(DomainException){}
+        $o->forceFill(['invoice_type'=>'corporate','tax_number'=>$f::IDENTIFIER,'company_title'=>'Fixture','tax_office'=>'Esenler'])->save();
+        $this->assertNull($router::current($o,$account->fresh()));
         $result=$router->inspect($o,$account->fresh(),new EdmTestClient);
         $this->assertSame('einvoice_test_ready',$result->route_state);
         $this->assertDatabaseHas('edm_order_type_decisions',['order_id'=>$o->id,'document_type'=>'einvoice']);
