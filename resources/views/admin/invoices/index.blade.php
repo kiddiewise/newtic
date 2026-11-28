@@ -146,9 +146,9 @@
         <div class="admin-detail-line"><span>Senaryo</span><strong>{{ $row->profile }}</strong></div>
         <div class="admin-detail-line"><span>Yükleme yanıtı</span><strong>{{ ['draft_acknowledged'=>'Taslak yanıtı alındı','unconfirmed'=>'Doğrulanamadı'][$row->last_load_result ?? ''] ?? 'Henüz doğrulanmadı' }}</strong></div>
         <div class="admin-detail-line"><span>Fatura numarası</span><strong>{{ $row->observed_invoice_number ?? 'Doğrulanmadı' }}</strong></div>
-        <div class="admin-detail-line"><span>Son sorgu</span><strong>{{ ['matched'=>'Eşleşti','unconfirmed'=>'Doğrulanamadı','identity_conflict'=>'Kimlik çelişkisi'][$row->last_lookup_state ?? ''] ?? 'Henüz yapılmadı' }}</strong></div>
+        <div class="admin-detail-line"><span>Son sorgu</span><strong>{{ ['matched'=>'Eşleşti','matched_via_xml'=>'XML ile eşleşti — EDM tür işareti çelişkili','unconfirmed'=>'Doğrulanamadı','identity_conflict'=>'Kimlik çelişkisi'][$row->last_lookup_state ?? ''] ?? 'Henüz yapılmadı' }}</strong></div>
         @if($row->can_reconcile)
-          <div class="admin-detail-line"><span>EDM belge durumu</span><strong>{{ $row->last_lookup_state!=='matched' ? 'Güncel durum doğrulanmadı' : (['draft'=>'Taslak','packaging'=>'Paketleniyor','package_failed'=>'Paketleme başarısız','sending'=>'Gönderiliyor','waiting_gib'=>'GİB yanıtı bekleniyor','waiting_system'=>'Sistem yanıtı bekleniyor','send_failed'=>'Gönderim başarısız','send_succeeded'=>'Gönderim başarılı (EDM)','waiting_application'=>'Uygulama yanıtı bekleniyor','accepted_succeeded'=>'Kabul edildi','rejected_succeeded'=>'Reddedildi','cancelled_succeeded'=>'İptal edildi','unknown'=>'Tanınmayan durum'][$row->last_portal_state ?? ''] ?? 'Henüz sorgulanmadı') }}</strong></div>
+          <div class="admin-detail-line"><span>EDM belge durumu</span><strong>{{ !in_array($row->last_lookup_state,['matched','matched_via_xml'],true) ? 'Güncel durum doğrulanmadı' : (['draft'=>'Taslak','packaging'=>'Paketleniyor','package_failed'=>'Paketleme başarısız','sending'=>'Gönderiliyor','waiting_gib'=>'GİB yanıtı bekleniyor','waiting_system'=>'Sistem yanıtı bekleniyor','send_failed'=>'Gönderim başarısız','send_succeeded'=>'Gönderim başarılı (EDM)','waiting_application'=>'Uygulama yanıtı bekleniyor','accepted_succeeded'=>'Kabul edildi','rejected_succeeded'=>'Reddedildi','cancelled_succeeded'=>'İptal edildi','unknown'=>'Tanınmayan durum'][$row->last_portal_state ?? ''] ?? 'Henüz sorgulanmadı') }}</strong></div>
           @if($row->last_lookup_state==='matched' && $row->last_portal_token)
             <div class="admin-detail-line"><span>EDM teknik durum kodu</span><strong>{{ $row->last_portal_token }}</strong></div>
           @endif
@@ -157,7 +157,7 @@
         <div class="admin-detail-line"><span>Son sorgu zamanı</span><strong>{{ $row->last_lookup_at ?? '—' }}</strong></div>
         @if($row->can_reconcile)
           <form method="POST" action="{{ route('admin.invoices.reconcile',['attempt'=>$row->attempt_id]) }}">@csrf<button type="submit" class="admin-secondary">EDM durumunu güncelle</button></form>
-          @if($row->last_load_result==='draft_acknowledged' && $row->state==='provider_record_found' && $row->observed_invoice_number)
+          @if($row->last_load_result==='draft_acknowledged' && ($row->state==='provider_record_found' || ($row->profile==='EARSIVFATURA' && $row->state==='outcome_unknown')) && $row->observed_invoice_number)
             <form method="POST" action="{{ route('admin.invoices.documents.refresh',['attempt'=>$row->attempt_id]) }}">@csrf<button type="submit" class="admin-secondary">PDF / XML belgelerini getir</button></form>
             @foreach($documentChecks[$row->attempt_id] ?? [] as $check)
               <div class="admin-detail-line"><span>{{ strtoupper($check->format) }}</span><strong>{{ $check->state==='matched'?'Alındı':($check->diagnostic??'Doğrulanamadı') }}</strong></div>
@@ -167,6 +167,15 @@
             @endforeach
             @if($row->profile==='EARSIVFATURA')
               <p>e-Arşiv nihai gönderim doğrulaması bekleniyor. Bu kayıt yalnızca test taslağıdır.</p>
+              @if(in_array($row->last_lookup_state,['matched','matched_via_xml'],true) && $row->last_portal_state==='draft')
+                <form method="POST" action="{{ route('admin.invoices.test-documents.share',['attempt'=>$row->attempt_id]) }}" class="admin-form">@csrf
+                  <label class="admin-check"><input type="checkbox" name="confirm_test_share" value="1" required> Doğrulanmış PDF/XML test taslağını sadece bu siparişin hesabına açmayı onaylıyorum.</label>
+                  <button class="admin-secondary" type="submit">Test belgelerini paylaş</button>
+                </form>
+              @endif
+              <form method="POST" action="{{ route('admin.invoices.test-documents.revoke',['attempt'=>$row->attempt_id]) }}">@csrf
+                <button class="admin-secondary" type="submit">Test belge erişimini kaldır</button>
+              </form>
             @elseif(isset($sendRequests[$row->attempt_id]))
               <p>Gönderim: {{ ['accepted_for_processing'=>'EDM işleme aldı','unconfirmed'=>'Sonuç belirsiz','outcome_unknown'=>'İşlem ayrıldı','transport_started'=>'Gönderim başladı'][$sendRequests[$row->attempt_id]->state] ?? 'Bilinmiyor' }}. Nihai durum için sorgulayın.</p>
             @elseif($row->last_lookup_state==='matched' && $row->last_portal_state==='draft' && !$row->last_gib_code)

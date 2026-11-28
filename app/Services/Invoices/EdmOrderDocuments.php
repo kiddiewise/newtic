@@ -22,15 +22,16 @@ final class EdmOrderDocuments
         $order=Order::query()->findOrFail($draft->order_id);
         if (!InvoiceDispatch::staging()||!$a?->configured()||$a->probe_status!=='ok'||$a->revision!==$attempt->account_revision||
             !$order->is_test||$attempt->uuid!==$draft->uuid||!in_array($attempt->profile,[EdmSandboxSmokeFixture::PROFILE,'EARSIVFATURA'],true)||
-            $attempt->last_load_result!=='draft_acknowledged'||$attempt->state!=='provider_record_found'||
+            $attempt->last_load_result!=='draft_acknowledged'||$attempt->last_lookup_state==='identity_conflict'||
             !preg_match('/^[A-Z0-9]{3}[0-9]{13}$/D',$attempt->observed_invoice_number??'')) throw new DomainException('ORDER_DOCUMENT_SCOPE');
         if ($attempt->profile==='EARSIVFATURA') {
             $archive=DB::table('edm_archive_order_loads')->where('attempt_id',$id)->where('order_id',$order->id)
                 ->where('account_revision',$a->revision)->where('state','draft_acknowledged')->first();
             if (!EdmStoreScope::sandboxOrders()||EdmStoreScope::website()!==EdmSandboxSmokeFixture::STAGING_URL
+                ||!in_array($attempt->state,['outcome_unknown','provider_record_found'],true)
                 ||!$archive||!str_starts_with($attempt->observed_invoice_number,$archive->series.substr($archive->issue_date,0,4)))
                 throw new DomainException('ORDER_ARCHIVE_DOCUMENT_SCOPE');
-        } elseif (!preg_match('/^A01[0-9]{13}$/D',$attempt->observed_invoice_number))
+        } elseif ($attempt->state!=='provider_record_found'||!preg_match('/^A01[0-9]{13}$/D',$attempt->observed_invoice_number))
             throw new DomainException('ORDER_DOCUMENT_SCOPE');
         return [$a,$attempt,$draft,$order];
     }
@@ -79,6 +80,8 @@ final class EdmOrderDocuments
                     $bytes=$result['data']['bytes'];$signed=(bool)($result['data']['signature_present']??false);
                     if ($format==='xml') self::assertAmounts($bytes,$draft);
                     // PDF identity is validated in SOAP; do not expose until matching XML exists.
+                    if ($format==='pdf'&&$attempt->profile==='EARSIVFATURA'&&($out['xml']??null)!=='matched')
+                        throw new DomainException('ORDER_DOCUMENT_XML_REQUIRED');
                     if ($format==='pdf'&&!DB::table('edm_order_documents')->where('attempt_id',$id)->where('format','xml')->where('account_revision',$a->revision)->exists())
                         throw new DomainException('ORDER_DOCUMENT_XML_REQUIRED');
                     $state='matched';$diagnostic=null;
@@ -100,6 +103,11 @@ final class EdmOrderDocuments
                     'account_revision'=>$a->revision,'state'=>$state,'diagnostic'=>is_string($diagnostic)&&preg_match('/^[A-Z0-9_: ]{1,96}$/Di',$diagnostic)?$diagnostic:null,'checked_at'=>now()]);
             },3);
             $out[$format]=$state;
+        }
+        // The archive acknowledgement is sufficient to request the exact files.
+        // Reconcile the status separately after both identities have been checked.
+        if ($attempt->profile==='EARSIVFATURA'&&($out['xml']??null)==='matched'&&($out['pdf']??null)==='matched') {
+            try {(new EdmSubmissionJournal)->reconcile($id,$client);}catch(\Throwable){}
         }
         return $out;
     }

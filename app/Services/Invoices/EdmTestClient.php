@@ -168,13 +168,18 @@ final class EdmTestClient
      */
     public function invoiceStatus(#[\SensitiveParameter] string $username, #[\SensitiveParameter] string $password, string $uuid, string $profile): array
     {
+        return $this->lookupInvoiceStatus($username,$password,$uuid,$profile);
+    }
+
+    private function lookupInvoiceStatus(#[\SensitiveParameter] string $username, #[\SensitiveParameter] string $password, string $uuid,string $profile,?string $verifiedArchiveNumber=null): array
+    {
         if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iD',$uuid)
             || !in_array($profile,['TEMELFATURA','TICARIFATURA','EARSIVFATURA'],true)) {
             return ['status'=>'failed','data'=>null,'diagnostic'=>'Lookup: INVALID_STATUS_QUERY'];
         }
-        $result=$this->read($username,$password,function ($session) use ($uuid,$profile) {
+        $result=$this->read($username,$password,function ($session) use ($uuid,$profile,$verifiedArchiveNumber) {
             $reply=$this->call('GetInvoiceStatus',$session,['INVOICE'=>['UUID'=>$uuid]]);
-            return (new EdmInvoiceStatusParser)->parse($reply,$uuid,$profile);
+            return (new EdmInvoiceStatusParser)->parse($reply,$uuid,$profile,$verifiedArchiveNumber);
         });
         if ($result['status']!=='ok') {
             $diagnostic=$result['diagnostic']??'';
@@ -534,6 +539,18 @@ final class EdmTestClient
             } else $out[$format.'_diagnostic']=$this->safeDiagnostic($result['diagnostic']??null)??'Lookup: ARTIFACT_UNCONFIRMED';
         }
         if (!$current()) throw new \DomainException('ARCHIVE_ACCOUNT_CHANGED');
+        if ($out['status_diagnostic']==='Lookup: STATUS_ARCHIVE_MISMATCH'&&$out['xml_query']==='matched'&&$out['pdf_query']==='matched') {
+            $corroborated=$this->lookupInvoiceStatus($account->username,$account->password,$f::UUID,'EARSIVFATURA',$trial->allocated_invoice_id);
+            if (!$current()) throw new \DomainException('ARCHIVE_ACCOUNT_CHANGED');
+            if (($corroborated['status']??null)==='ok'&&($corroborated['data']['invoice_number']??null)===$trial->allocated_invoice_id
+                &&($corroborated['data']['portal_state']??null)==='draft') {
+                $conflict=$corroborated['data']['archive_flag_conflict']??false;
+                $out['status_query']=$conflict?'matched_via_xml':'matched';
+                $out['portal_state']='draft';
+                $out['archive_report']=$corroborated['data']['archive_report'];
+                $out['status_diagnostic']=$conflict?'Lookup: STATUS_ARCHIVE_FLAG_CONFLICT':null;
+            } else $out['status_diagnostic']=$this->safeDiagnostic($corroborated['diagnostic']??null)??'Lookup: STATUS_ARCHIVE_CORROBORATION_MISMATCH';
+        }
         $db::table('edm_sandbox_trials')->where('uuid',$f::UUID)->where('account_revision',$account->revision)->update([
             'status_query'=>$out['status_query'],'xml_query'=>$out['xml_query'],'pdf_query'=>$out['pdf_query'],
             'first_status_diagnostic'=>$trial->first_status_diagnostic??$out['status_diagnostic'],
@@ -721,6 +738,20 @@ final class EdmTestClient
             }
             throw new EdmLookupFailure('GETINVOICE_EMPTY_RESULT');
         });
+    }
+
+    /** Separate read-only status corroboration, never used by final send. */
+    public function corroborateArchiveOrderStatus(int $attemptId): array
+    {
+        [$account,$attempt,$draft]=EdmOrderDocuments::context($attemptId);
+        if ($attempt->profile!=='EARSIVFATURA') throw new \DomainException('ARCHIVE_CORROBORATION_SCOPE');
+        $checks=\Illuminate\Support\Facades\DB::table('edm_order_document_checks')->where('attempt_id',$attemptId)
+            ->where('account_revision',$account->revision)->where('state','matched')->whereIn('format',['xml','pdf'])->distinct()->count('format');
+        if ($checks!==2) throw new \DomainException('ARCHIVE_CORROBORATION_DOCUMENTS');
+        $xml=EdmOrderDocuments::download($attemptId,'xml');
+        EdmOrderDocuments::download($attemptId,'pdf');
+        EdmOrderDocuments::assertAmounts($xml['bytes'],$draft);
+        return $this->lookupInvoiceStatus($account->username,$account->password,$attempt->uuid,'EARSIVFATURA',$attempt->observed_invoice_number);
     }
 
     public function sendReservedOrderDraft(\App\Models\EdmSubmissionAttempt $attempt,\App\Models\EdmSetting $account): array
