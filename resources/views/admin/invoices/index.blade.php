@@ -30,7 +30,7 @@
   <div class="admin-form">
     <label>Kargo KDV oranı (gerekirse)<select name="shipping_rate" form="invoice-bulk"><option value="">Kayıtlı oranı kullan</option>@foreach([1,10,20] as $rate)<option value="{{ $rate }}">%{{ $rate }}</option>@endforeach</select></label>
     <label>Eksik ürün KDV oranı (eski siparişler)<select name="missing_product_rate" form="invoice-bulk"><option value="">Yalnızca kayıtlı ürün oranlarını kullan</option>@foreach([1,10,20] as $rate)<option value="{{ $rate }}">%{{ $rate }}</option>@endforeach</select></label>
-    <p>Mevcut fatura oluşturma akışı e-Fatura test taslağıdır. e-Arşiv için sipariş ön kontrolünü kullanın; bu sürümde e-Arşiv yüklemesi açılmaz.</p>
+    <p>Mevcut fatura oluşturma akışı e-Fatura test taslağıdır. e-Arşiv için sipariş ön kontrolünü ve doğrulanmış test yükleme seçeneğini kullanın.</p>
     <p>Seçim yalnızca KDV bilgisi boş ürün satırlarını tamamlar. Mevcut oranları değiştirmez. Farklı oranlı eski ürünler için siparişleri ayrı ayrı kontrol edin.</p>
     <button class="admin-primary" type="submit" form="invoice-bulk" @disabled(!$canQueue||$pending->isEmpty())>Seçilen faturaları oluştur</button>
   </div>
@@ -166,10 +166,19 @@
               <a class="admin-secondary" href="{{ route('admin.invoices.documents.download',['attempt'=>$row->attempt_id,'format'=>$doc->format]) }}">{{ strtoupper($doc->format) }} indir</a>
             @endforeach
             @if($row->profile==='EARSIVFATURA')
-              <p>e-Arşiv nihai gönderim doğrulaması bekleniyor. Bu kayıt yalnızca test taslağıdır.</p>
-              @if(in_array($row->last_lookup_state,['matched','matched_via_xml'],true) && $row->last_portal_state==='draft')
+              @if(isset($sendRequests[$row->attempt_id]))
+                <p>e-Arşiv gönderimi: {{ ['accepted_for_processing'=>'EDM işleme aldı','unconfirmed'=>'Sonuç belirsiz','outcome_unknown'=>'İşlem ayrıldı','transport_started'=>'Gönderim başladı'][$sendRequests[$row->attempt_id]->state] ?? 'Bilinmiyor' }}. Tekrar gönderilmez.</p>
+              @elseif($archiveFinalReady && in_array($row->last_lookup_state,['matched','matched_via_xml'],true) && $row->last_portal_state==='draft')
+                <form method="POST" action="{{ route('admin.invoices.send',['attempt'=>$row->attempt_id]) }}" class="admin-form">@csrf
+                  <label class="admin-check"><input type="checkbox" name="confirm_send" value="1" required> Bu sentetik e-Arşiv taslağının nihai test gönderimini onaylıyorum. EDM test adresine yönlendirilir.</label>
+                  <button class="admin-primary" type="submit">EDM e-Arşiv test gönderimini başlat</button>
+                </form>
+              @else
+                <p>e-Arşiv nihai gönderim doğrulaması bekleniyor. Bu kayıt yalnızca test taslağıdır.</p>
+              @endif
+              @if(in_array($row->last_lookup_state,['matched','matched_via_xml'],true) && ((!isset($sendRequests[$row->attempt_id]) && $row->last_portal_state==='draft') || (isset($sendRequests[$row->attempt_id]) && $row->last_portal_state==='send_succeeded')))
                 <form method="POST" action="{{ route('admin.invoices.test-documents.share',['attempt'=>$row->attempt_id]) }}" class="admin-form">@csrf
-                  <label class="admin-check"><input type="checkbox" name="confirm_test_share" value="1" required> Doğrulanmış PDF/XML test taslağını sadece bu siparişin hesabına açmayı onaylıyorum.</label>
+                  <label class="admin-check"><input type="checkbox" name="confirm_test_share" value="1" required> Doğrulanmış PDF/XML test belgelerini sadece bu siparişin hesabına açmayı onaylıyorum.</label>
                   <button class="admin-secondary" type="submit">Test belgelerini paylaş</button>
                 </form>
               @endif

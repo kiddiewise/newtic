@@ -16,7 +16,7 @@ final class EdmCustomerTestDocuments
     {
         [$account,$attempt,$draft,$order]=EdmOrderDocuments::context($attemptId);
         if ($attempt->profile!=='EARSIVFATURA'||!$order->user_id||$order->status==='cancelled'
-            ||!in_array($attempt->last_lookup_state,['matched','matched_via_xml'],true)||$attempt->last_portal_state!=='draft'
+            ||!in_array($attempt->last_lookup_state,['matched','matched_via_xml'],true)||!in_array($attempt->last_portal_state,['draft','send_succeeded'],true)
             ||!EdmArchiveOrderMetadata::verified($order,$account))
             throw new DomainException('CUSTOMER_TEST_DOCUMENT_SCOPE');
         $docs=DB::table('edm_order_documents')->where('attempt_id',$attemptId)
@@ -26,6 +26,12 @@ final class EdmCustomerTestDocuments
             ->where('account_revision',$account->revision)->where('state','matched')->whereIn('format',['xml','pdf'])
             ->get()->keyBy('format');
         if ($docs->count()!==2||$checks->count()!==2) throw new DomainException('CUSTOMER_TEST_DOCUMENT_UNVERIFIED');
+        $send=DB::table('edm_order_send_requests')->where('attempt_id',$attemptId)->where('account_revision',$account->revision)->first();
+        if ($send) {
+            if ($send->state!=='accepted_for_processing'||$attempt->last_portal_state!=='send_succeeded'||!$docs['xml']->signature_present)
+                throw new DomainException('CUSTOMER_FINAL_TEST_DOCUMENT_UNVERIFIED');
+        } elseif ($attempt->last_portal_state!=='draft'||$docs['xml']->signature_present)
+            throw new DomainException('CUSTOMER_DRAFT_TEST_DOCUMENT_UNVERIFIED');
         return [$account,$attempt,$order,$docs];
     }
 
@@ -76,6 +82,12 @@ final class EdmCustomerTestDocuments
         return self::authorized($orderId,$customerId)!==null;
     }
 
+    public static function finalVisible(int $orderId,int $customerId): bool
+    {
+        $share=self::authorized($orderId,$customerId);
+        return $share!==null&&EdmSubmissionAttempt::query()->whereKey($share->attempt_id)->where('last_portal_state','send_succeeded')->exists();
+    }
+
     public static function download(int $orderId,int $customerId,string $format): array
     {
         abort_unless(in_array($format,['xml','pdf'],true),404);
@@ -83,6 +95,7 @@ final class EdmCustomerTestDocuments
         abort_unless($share,404);
         $file=EdmOrderDocuments::download($share->attempt_id,$format);
         abort_unless(hash_equals($format==='xml'?$share->xml_sha256:$share->pdf_sha256,hash('sha256',$file['bytes'])),404);
+        $file['final']=EdmSubmissionAttempt::query()->whereKey($share->attempt_id)->where('last_portal_state','send_succeeded')->exists();
         return $file;
     }
 }

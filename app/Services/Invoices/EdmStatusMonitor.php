@@ -25,6 +25,7 @@ final class EdmStatusMonitor
                     ->orWhereNull('a.last_lookup_state')
                     ->orWhereIn('a.last_lookup_state',['unconfirmed','identity_conflict'])
                     ->orWhereIn('a.last_portal_state',['packaging','sending','waiting_gib','waiting_system','waiting_application'])
+                    ->orWhere(fn($p)=>$p->where('a.profile','EARSIVFATURA')->where('a.last_portal_state','send_succeeded')->whereNotExists(fn($d)=>$d->selectRaw('1')->from('edm_order_documents as x')->whereColumn('x.attempt_id','a.id')->whereColumn('x.account_revision','a.account_revision')->where('x.format','xml')->where('x.signature_present',true)))
                     ->orWhereExists(fn($s)=>$s->selectRaw('1')->from('edm_order_send_requests as r')
                         ->whereColumn('r.attempt_id','a.id')->whereIn('r.state',['transport_started','accepted_for_processing','unconfirmed'])
                         ->where(fn($p)=>$p->whereNull('a.last_portal_state')->orWhereIn('a.last_portal_state',['draft','unknown'])));
@@ -34,7 +35,14 @@ final class EdmStatusMonitor
             ->limit(max(1,min(5,$limit)))->pluck('a.id');
         foreach ($ids as $id) {
             if (!EdmStoreScope::sandboxOrders()||!EdmSetting::query()->whereKey(1)->where('revision',$a->revision)->where('probe_status','ok')->exists()) break;
-            try {(new EdmSubmissionJournal)->reconcile((int)$id,$client);$out['checked']++;}
+            try {
+                $row=EdmSubmissionAttempt::query()->findOrFail($id);
+                if ($row->profile==='EARSIVFATURA'&&$row->last_load_result==='draft_acknowledged'
+                    && DB::table('edm_order_send_requests')->where('attempt_id',$id)->where('account_revision',$a->revision)->exists()) {
+                    (new EdmOrderDocuments)->refresh((int)$id,$client);
+                } else (new EdmSubmissionJournal)->reconcile((int)$id,$client);
+                $out['checked']++;
+            }
             catch(Throwable){$out['failed']++;}
         }
         // Fixed final experiment is checked independently, with no resend,

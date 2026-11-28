@@ -540,15 +540,21 @@ final class EdmTestClient
         return $out;
     }
 
-    private function readArchiveFixtureArtifact(\App\Models\EdmSetting $account,object $trial,string $format,callable $current): array
+    private function readArchiveFixtureArtifact(\App\Models\EdmSetting $account,object $trial,string $format,callable $current,bool $postSend=false): array
     {
         $f=EdmArchiveSmokeFixture::class;
-        return $this->read($account->username,$account->password,function($session)use($f,$trial,$format,$current){
-                foreach (['OUT','OUT-EARCHIVE',null] as $direction) {
+        return $this->read($account->username,$account->password,function($session)use($f,$trial,$format,$current,$postSend){
+                // Prefer the documented outgoing archive filter. During final
+                // observation an unsigned exact XML must not hide a signed
+                // variant from another documented search scope.
+                $fallback=null;
+                $scopes=$postSend?[['OUT-EARCHIVE',null],['OUT-EARCHIVE','true'],['OUT',null],[null,null]]:
+                    [['OUT',null],['OUT-EARCHIVE',null],[null,null]];
+                foreach ($scopes as [$direction,$archived]) {
                     if (!$current()) throw new EdmLookupFailure('ARCHIVE_ACCOUNT_CHANGED');
                     try {
                         $reply=$this->call('GetInvoice',$session,['INVOICE_SEARCH_KEY'=>array_filter([
-                            'LIMIT'=>'2','ID'=>$trial->allocated_invoice_id,'UUID'=>$f::UUID,'READ_INCLUDED'=>'true','DIRECTION'=>$direction],
+                            'LIMIT'=>'2','ID'=>$trial->allocated_invoice_id,'UUID'=>$f::UUID,'READ_INCLUDED'=>'true','DIRECTION'=>$direction,'ISARCHIVED'=>$archived],
                             static fn($value)=>$value!==null),'HEADER_ONLY'=>'N','INVOICE_CONTENT_TYPE'=>strtoupper($format)]);
                     } catch(EdmLookupFailure $e) {if ($e->safeCode==='EDM_11017') continue;throw $e;}
                     $children=[];foreach($reply->childNodes as $node) if($node instanceof DOMElement) $children[]=$node;
@@ -561,8 +567,11 @@ final class EdmTestClient
                     $draft=new \App\Models\InvoicePreparation(['uuid'=>$f::UUID,'gross_cents'=>120,'amounts'=>$snapshot,
                         'snapshot_hash'=>hash('sha256',json_encode($snapshot,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE))]);
                     EdmOrderDocuments::assertAmounts($e['private_xml_bytes'],$draft);
-                    return ['bytes'=>$e['private_xml_bytes'],'signature_present'=>$e['signature_element_present']];
+                    $artifact=['bytes'=>$e['private_xml_bytes'],'signature_present'=>$e['signature_element_present']];
+                    if (!$postSend||$artifact['signature_present']) return $artifact;
+                    $fallback??=$artifact;
                 }
+                if ($fallback!==null) return $fallback;
                 throw new EdmLookupFailure('GETINVOICE_EMPTY_RESULT');
             });
     }
@@ -638,8 +647,8 @@ final class EdmTestClient
         if (!$a->configured()||$a->probe_status!=='ok'||!$final||!$trial||$trial->allocated_invoice_id!==$final->invoice_id)
             throw new \DomainException('ARCHIVE_FINAL_EVIDENCE');
         $current=static fn()=>\App\Models\EdmSetting::query()->whereKey(1)->where('revision',$a->revision)->where('probe_status','ok')->exists();
-        $xml=$this->readArchiveFixtureArtifact($a,$trial,'xml',$current);
-        $pdf=$this->readArchiveFixtureArtifact($a,$trial,'pdf',$current);
+        $xml=$this->readArchiveFixtureArtifact($a,$trial,'xml',$current,true);
+        $pdf=$this->readArchiveFixtureArtifact($a,$trial,'pdf',$current,true);
         $xmlOk=$xml['status']==='ok';$pdfOk=$pdf['status']==='ok';
         $status=$this->invoiceStatus($a->username,$a->password,$f::UUID,'EARSIVFATURA');
         if ($xmlOk&&$pdfOk&&($status['diagnostic']??null)==='Lookup: STATUS_ARCHIVE_MISMATCH')
@@ -653,6 +662,21 @@ final class EdmTestClient
             'xml_diagnostic'=>$xmlOk?null:$this->safeDiagnostic($xml['diagnostic']??null),
             'pdf_diagnostic'=>$pdfOk?null:$this->safeDiagnostic($pdf['diagnostic']??null),
             'signature_present'=>$signed,'checked_at'=>now(),'updated_at'=>now()];
+        // A completed test transmission and exact returned documents are
+        // independent from signature evidence. Never expose unsigned files
+        // as official invoices, but permit further synthetic transport tests.
+        $observation=null;
+        if ($portal==='send_succeeded'&&$xmlOk&&$pdfOk) {
+            $observation=['uuid'=>$f::UUID,'account_revision'=>$a->revision,'invoice_id'=>$final->invoice_id,
+                'signature_present'=>$signed,'observed_at'=>now()];
+            foreach (['xml'=>$xml,'pdf'=>$pdf] as $format=>$artifact) {
+                $bytes=$artifact['data']['bytes'];
+                if ($bytes===''||strlen($bytes)>2*1024*1024) throw new \DomainException('ARCHIVE_FINAL_ARTIFACT_SIZE');
+                $observation[$format.'_sha256']=hash('sha256',$bytes);
+                $observation[$format.'_ciphertext']=\Illuminate\Support\Facades\Crypt::encryptString(base64_encode($bytes));
+            }
+            $observation['pair_sha256']=hash('sha256',$observation['xml_sha256'].$observation['pdf_sha256']);
+        }
         // Final artifacts are separately preserved only after successful send
         // status and a signature element. Presence is not cryptographic verification.
         if ($portal==='send_succeeded'&&$signed&&$pdfOk) {
@@ -666,15 +690,16 @@ final class EdmTestClient
                 $values['final_'.$format.'_ciphertext']=\Illuminate\Support\Facades\Crypt::encryptString(base64_encode($bytes));
             }
         }
-        $db::transaction(function()use($db,$a,$f,$values){
+        $db::transaction(function()use($db,$a,$f,$values,$observation){
             $account=\App\Models\EdmSetting::query()->whereKey(1)->lockForUpdate()->first();
             if (!$account||$account->revision!==$a->revision||$account->probe_status!=='ok') throw new \DomainException('ARCHIVE_FINAL_ACCOUNT_CHANGED');
             $db::table('edm_archive_final_trials')->where('uuid',$f::UUID)->where('account_revision',$a->revision)->update($values);
+            if ($observation!==null) $db::table('edm_archive_final_observations')->insertOrIgnore($observation);
         },3);
         return ['send_state'=>$final->send_state,'diagnostic'=>$final->diagnostic,'portal_state'=>$portal,
             'status_diagnostic'=>$values['status_diagnostic'],'archive_flag_conflict'=>$values['archive_flag_conflict'],
             'xml_diagnostic'=>$values['xml_diagnostic'],'pdf_diagnostic'=>$values['pdf_diagnostic'],
-            'signature_present'=>$signed,'final_artifacts_matched'=>isset($values['final_xml_sha256'],$values['final_pdf_sha256']),
+            'signature_present'=>$signed,'post_send_artifacts_matched'=>$observation!==null,'final_artifacts_matched'=>isset($values['final_xml_sha256'],$values['final_pdf_sha256']),
             'signature_verified'=>false,'fiscal_success_confirmed'=>false,'automatic_retry'=>false];
     }
 
@@ -871,13 +896,18 @@ final class EdmTestClient
         $xml=EdmOrderDocuments::download($attemptId,'xml');
         EdmOrderDocuments::download($attemptId,'pdf');
         EdmOrderDocuments::assertAmounts($xml['bytes'],$draft);
-        return $this->lookupInvoiceStatus($account->username,$account->password,$attempt->uuid,'EARSIVFATURA',$attempt->observed_invoice_number);
+        $postSend=\Illuminate\Support\Facades\DB::table('edm_order_send_requests')->where('attempt_id',$attemptId)
+            ->where('account_revision',$account->revision)->where('invoice_id',$attempt->observed_invoice_number)
+            ->whereIn('state',['transport_started','accepted_for_processing','unconfirmed'])->exists();
+        return $this->lookupInvoiceStatus($account->username,$account->password,$attempt->uuid,'EARSIVFATURA',$attempt->observed_invoice_number,$postSend);
     }
 
     public function sendReservedOrderDraft(\App\Models\EdmSubmissionAttempt $attempt,\App\Models\EdmSetting $account): array
     {
-        [$current,$row]=EdmOrderDocuments::context($attempt->id);
-        if ($attempt->profile!==EdmSandboxSmokeFixture::PROFILE||$current->revision!==$account->revision||$row->observed_invoice_number!==$attempt->observed_invoice_number||
+        [$current,$row,$draft,$order]=EdmOrderDocuments::context($attempt->id);
+        $archive=$attempt->profile==='EARSIVFATURA';
+        if (($archive&&(!EdmOrderSend::archiveReady($current)||!EdmArchiveOrderMetadata::verified($order,$current)))
+            ||(!$archive&&$attempt->profile!==EdmSandboxSmokeFixture::PROFILE)||$current->revision!==$account->revision||$row->observed_invoice_number!==$attempt->observed_invoice_number||
             !\Illuminate\Support\Facades\DB::table('edm_order_send_requests')->where('attempt_id',$attempt->id)
                 ->where('account_revision',$account->revision)->where('invoice_id',$attempt->observed_invoice_number)->where('state','outcome_unknown')->exists()) throw new \DomainException('SEND_NOT_RESERVED');
         $f=EdmSandboxSmokeFixture::class;
@@ -886,10 +916,20 @@ final class EdmTestClient
         $claimed=\Illuminate\Support\Facades\DB::table('edm_order_send_requests')->where('attempt_id',$attempt->id)
             ->where('state','outcome_unknown')->update(['state'=>'transport_started','updated_at'=>now()]);
         if ($claimed!==1) throw new \DomainException('SEND_ALREADY_STARTED');
-        return $this->read($account->username,$account->password,function($session)use($attempt,$account,$f){
+        return $this->read($account->username,$account->password,function($session)use($attempt,$account,$f,$archive){
+            if ($archive) {
+                [$current,$row,$draft,$order]=EdmOrderDocuments::context($attempt->id);
+                if (!EdmOrderSend::archiveReady($current)||!EdmArchiveOrderMetadata::verified($order,$current)
+                    ||$current->revision!==$account->revision||!InvoiceDispatch::eligible()->whereKey($order->id)->exists())
+                    throw new EdmLookupFailure('ARCHIVE_SEND_CONTEXT_CHANGED');
+                $xml=EdmOrderDocuments::download($attempt->id,'xml');
+                EdmOrderDocuments::assertAmounts($xml['bytes'],$draft);
+                EdmOrderSend::assertArchiveRecipient($xml['bytes']);
+            }
             if (!\App\Models\EdmSetting::query()->whereKey(1)->where('revision',$account->revision)->where('probe_status','ok')->exists()) throw new EdmLookupFailure('ORDER_ACCOUNT_CHANGED');
             $reply=$this->call('SendInvoice',$session,[
-                'SENDER'=>['vkn'=>$f::IDENTIFIER,'alias'=>$f::GB],'RECEIVER'=>['vkn'=>$f::IDENTIFIER,'alias'=>$f::PK],
+                'SENDER'=>['vkn'=>$f::IDENTIFIER,'alias'=>$f::GB],
+                'RECEIVER'=>$archive?['vkn'=>'11111111111','alias'=>EdmArchiveSmokeFixture::EMAIL]:['vkn'=>$f::IDENTIFIER,'alias'=>$f::PK],
                 'INVOICE'=>['UUID'=>$attempt->uuid,'ID'=>$attempt->observed_invoice_number]]);
             if ($this->value($reply,'RETURN_CODE')!=='0') throw new EdmLookupFailure('SEND_RETURN_FAILED');
             $matches=[];

@@ -58,12 +58,13 @@ final class InvoiceCenterController extends Controller
         }
         $dispatchReady=\App\Services\Invoices\InvoiceDispatch::ready($account);
         $archiveLoadReady=\App\Services\Invoices\EdmArchiveOrderLoad::ready($account);
+        $archiveFinalReady=\App\Services\Invoices\EdmOrderSend::archiveReady($account);
         $canQueue=\App\Services\Invoices\InvoiceDispatch::staging()&&$revision!==null;
         $attemptIds=$rows->getCollection()->pluck('attempt_id')->filter()->all();
         $documents=DB::table('edm_order_documents')->whereIn('attempt_id',$attemptIds)->where('account_revision',$revision)->select('attempt_id','format','byte_count','signature_present')->get()->groupBy('attempt_id');
         $documentChecks=DB::table('edm_order_document_checks')->whereIn('attempt_id',$attemptIds)->where('account_revision',$revision)->get()->groupBy('attempt_id');
         $sendRequests=DB::table('edm_order_send_requests')->whereIn('attempt_id',$attemptIds)->where('account_revision',$revision)->select('attempt_id','state','diagnostic')->get()->keyBy('attempt_id');
-        return response()->view('admin.invoices.index',compact('documents','documentChecks','sendRequests','rows','counts','filter','pending','dispatches','auto','shippingVat','dispatchReady','canQueue','archiveMetadata','archiveCurrent','archiveLoadReady'))
+        return response()->view('admin.invoices.index',compact('documents','documentChecks','sendRequests','rows','counts','filter','pending','dispatches','auto','shippingVat','dispatchReady','canQueue','archiveMetadata','archiveCurrent','archiveLoadReady','archiveFinalReady'))
             ->header('Cache-Control','private, no-store, max-age=0');
     }
 

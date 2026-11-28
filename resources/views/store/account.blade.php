@@ -49,7 +49,7 @@
       </a>
       @if(\App\Services\Invoices\EdmCustomerTestDocuments::visible($order->id,$user->id))
         <div class="checkout-card">
-          <strong>EDM test taslağı belgeleri</strong>
+          <strong>{{ \App\Services\Invoices\EdmCustomerTestDocuments::finalVisible($order->id,$user->id) ? 'EDM nihai test belgeleri' : 'EDM test taslağı belgeleri' }}</strong>
           <p class="checkout-muted">Yalnızca test amaçlıdır; resmî fatura değildir.</p>
           <a class="checkout-outline-action" href="{{ route('account.orders.test-invoice',['order'=>$order,'format'=>'pdf']) }}">Test PDF indir</a>
           <a class="checkout-outline-action" href="{{ route('account.orders.test-invoice',['order'=>$order,'format'=>'xml']) }}">Test XML indir</a>
