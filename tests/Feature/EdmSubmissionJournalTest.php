@@ -1436,6 +1436,16 @@ final class EdmSubmissionJournalTest extends TestCase
 
     public function test_order_dispatch_worker_with_pinned_template_calls_edm_once_after_numbered_trial(): void
     {
+        $this->exerciseEinvoiceRoute(false);
+    }
+
+    public function test_explicit_einvoice_route_preserves_actual_test_recipient_and_alias(): void
+    {
+        $this->exerciseEinvoiceRoute(true);
+    }
+
+    private function exerciseEinvoiceRoute(bool $identified): void
+    {
         $path=getenv('NEWTIC_EDM_SECOND_XSLT');
         if (!$path) $this->markTestSkipped('Pinned official template required.');
         $template=file_get_contents($path);
@@ -1446,8 +1456,8 @@ final class EdmSubmissionJournalTest extends TestCase
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-27 12:00:00','Europe/Istanbul'));
         $account=$this->account();$order=$this->dispatchOrder();
         $dispatcher=app($service);
-        $dispatcher->enqueue($order->id,null,null);
-        $draft=InvoicePreparation::where('order_id',$order->id)->firstOrFail();
+        $buyer=$identified?'1234567890':$f::IDENTIFIER;$alias=$identified?'urn:mail:pk@test.example.invalid':$f::PK;
+        if ($identified) $order->forceFill(['invoice_type'=>'corporate','tax_number'=>$buyer,'company_title'=>'Authorized synthetic buyer','tax_office'=>'Esenler'])->save();
         DB::table('edm_sandbox_trials')->insert(['uuid'=>$second::UUID,'account_revision'=>$account->revision,
             'issue_date'=>'2026-11-27','xml_sha256'=>str_repeat('a',64),'request_sha256'=>str_repeat('b',64),
             'series_warnings'=>0,'recipient_warnings'=>0,'load_status'=>'draft_acknowledged',
@@ -1457,26 +1467,50 @@ final class EdmSubmissionJournalTest extends TestCase
         if (!is_dir(dirname($file))) mkdir(dirname($file),0700,true);
         file_put_contents($file,$template);
         try {
+            $draft=null;$xml=null;$sent=false;
             Http::preventStrayRequests();
-            Http::fake([EdmTestClient::ENDPOINT=>function($request)use($f,$draft,$order){
+            Http::fake([EdmTestClient::ENDPOINT=>function($request)use($f,$order,$buyer,$alias,$identified,&$draft,&$xml,&$sent){
                 $m=$request->header('SOAPAction')[0];
                 if ($m==='LoadInvoiceRequest') {
                     $this->assertDatabaseHas('invoice_dispatch_requests',['order_id'=>$order->id,'state'=>'processing']);
                     $this->assertDatabaseHas('edm_submission_attempts',['uuid'=>$draft->uuid,'state'=>'outcome_unknown']);
                     $this->assertSame(0,DB::transactionLevel());
+                    $this->assertStringContainsString('<RECEIVER>'.$buyer.'</RECEIVER>',$request->body());
+                    $this->assertStringContainsString('<TO>'.$alias.'</TO>',$request->body());
+                    $doc=new \DOMDocument();$doc->loadXML($request->body(),LIBXML_NONET);
+                    $xp=new \DOMXPath($doc);$xp->registerNamespace('edm','http://tempuri.org/');
+                    $xml=base64_decode($xp->evaluate('string(//edm:LoadInvoiceRequest/INVOICE/CONTENT)'),true);
+                    $xml=str_replace(\App\Services\Invoices\UblSaleCandidate::EDM_SERIAL_SENTINEL,'A012026000000002',$xml);
+                    if ($identified) $this->assertDatabaseCount('edm_einvoice_attempt_routes',1);
                     $this->assertStringContainsString('<GENERATEINVOICEIDONLOAD>true</GENERATEINVOICEIDONLOAD>',$request->body());
+                }
+                if ($m==='SendInvoiceRequest') {
+                    $this->assertFalse($sent);$sent=true;
+                    $this->assertStringContainsString($buyer,$request->body());
+                    $this->assertStringContainsString($alias,$request->body());
                 }
                 $body=match($m){
                     'LoginRequest'=>'<SESSION_ID>fixture-session</SESSION_ID>',
                     'LogoutRequest'=>'<REQUEST_RETURN><RETURN_CODE>0</RETURN_CODE></REQUEST_RETURN>',
                     'GetCompanyRequest'=>'<GetCompanyList><VKN>'.$f::IDENTIFIER.'</VKN><UNVAN>EDM test</UNVAN><GB>'.$f::GB.'</GB><SERIALLIST><SERIAL>A01</SERIAL><YEAR>2026</YEAR><ACTIVEFLAG>1</ACTIVEFLAG><EARCHIVEFLAG>0</EARCHIVEFLAG><INTERNETFLAG>0</INTERNETFLAG></SERIALLIST></GetCompanyList>',
-                    'CheckUserRequest'=>'<USER><IDENTIFIER>'.$f::IDENTIFIER.'</IDENTIFIER><UNIT>PK</UNIT><ALIAS>'.$f::PK.'</ALIAS></USER>',
+                    'CheckUserRequest'=>'<USER><IDENTIFIER>'.$buyer.'</IDENTIFIER><UNIT>PK</UNIT><ALIAS>'.$alias.'</ALIAS></USER>',
                     'LoadInvoiceRequest'=>'<REQUEST_RETURN><RETURN_CODE>0</RETURN_CODE></REQUEST_RETURN><INVOICE UUID="'.$draft->uuid.'" ID="A012026000000002"/>',
-                    'GetInvoiceStatusRequest'=>'<INVOICE_STATUS UUID="'.$draft->uuid.'" ID="A012026000000002"><HEADER><EARCHIVE>false</EARCHIVE></HEADER><STATUS>DRAFT</STATUS><DIRECTION>OUT</DIRECTION></INVOICE_STATUS>',
+                    'GetInvoiceStatusRequest'=>'<INVOICE_STATUS UUID="'.$draft->uuid.'" ID="A012026000000002"><HEADER><EARCHIVE>false</EARCHIVE></HEADER><STATUS>'.($sent?'PACKAGE - PROCESSING':'DRAFT').'</STATUS><DIRECTION>OUT</DIRECTION></INVOICE_STATUS>',
+                    'GetInvoiceRequest'=>'<INVOICE UUID="'.$draft->uuid.'" ID="A012026000000002"><HEADER><SENDER>'.$f::IDENTIFIER.'</SENDER><RECEIVER>'.$buyer.'</RECEIVER><PROFILEID>TEMELFATURA</PROFILEID></HEADER><CONTENT>'.base64_encode(str_contains($request->body(),'<INVOICE_CONTENT_TYPE>XML</INVOICE_CONTENT_TYPE>')?$xml:"%PDF-1.4\nfixture\n%%EOF\n").'</CONTENT></INVOICE>',
+                    'SendInvoiceRequest'=>'<REQUEST_RETURN><RETURN_CODE>0</RETURN_CODE></REQUEST_RETURN><INVOICE UUID="'.$draft->uuid.'" ID="A012026000000002"/>',
                     default=>throw new \RuntimeException('Unexpected SOAP method'),
                 };
                 return Http::response($this->soap(substr($m,0,-7),$body));
             }]);
+            if ($identified) {
+                $admin=\App\Models\User::factory()->create();$admin->forceFill(['is_admin'=>true])->save();
+                $url=route('admin.invoices.einvoice-route',['order'=>$order]);
+                $this->actingAs($admin)->post($url,['alias'=>'urn:mail:wrong@example.invalid','confirm_test_recipient'=>1])->assertSessionHasErrors('invoice');
+                $this->post($url,['confirm_test_recipient'=>1])->assertSessionHasNoErrors();
+                $this->assertDatabaseCount('edm_einvoice_order_routes',1);
+            }
+            $dispatcher->enqueue($order->id,null,null);
+            $draft=InvoicePreparation::where('order_id',$order->id)->firstOrFail();
             $this->assertSame(1,$dispatcher->process()['processed']);
             $this->assertSame(0,$dispatcher->process()['processed']);
             $this->assertDatabaseHas('invoice_dispatch_requests',['order_id'=>$order->id,'state'=>'acknowledged']);
@@ -1484,6 +1518,14 @@ final class EdmSubmissionJournalTest extends TestCase
             $this->assertSame(1,Http::recorded(fn($r)=>$r->hasHeader('SOAPAction','LoadInvoiceRequest'))->count());
             Http::assertNotSent(fn($r)=>$r->hasHeader('SOAPAction','SendInvoiceRequest'));
             $this->assertSame('completed',$order->fresh()->status);
+            if ($identified) {
+                $attempt=\App\Models\EdmSubmissionAttempt::where('uuid',$draft->uuid)->firstOrFail();
+                $this->post(route('admin.invoices.documents.refresh',['attempt'=>$attempt]))->assertSessionHasNoErrors();
+                $this->assertDatabaseCount('edm_order_documents',2);
+                $this->post(route('admin.invoices.send',['attempt'=>$attempt]),['confirm_send'=>1])->assertSessionHasNoErrors();
+                $this->assertSame(1,Http::recorded(fn($r)=>$r->hasHeader('SOAPAction','SendInvoiceRequest'))->count());
+                $this->assertTrue($sent);
+            }
         } finally {unlink($file);}
     }
 
