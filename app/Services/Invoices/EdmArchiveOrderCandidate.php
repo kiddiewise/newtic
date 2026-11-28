@@ -15,7 +15,18 @@ final class EdmArchiveOrderCandidate
 {
     public function build(int $orderId, array $sellerDetails): array
     {
-        return DB::transaction(function () use ($orderId,$sellerDetails) {
+        return $this->generate($orderId,$sellerDetails,null);
+    }
+
+    /** Internal reservation. Fresh provider evidence must match the locked local record. */
+    public function reserve(int $orderId,array $sellerDetails,array $evidence): array
+    {
+        return $this->generate($orderId,$sellerDetails,$evidence);
+    }
+
+    private function generate(int $orderId,array $sellerDetails,?array $evidence): array
+    {
+        return DB::transaction(function () use ($orderId,$sellerDetails,$evidence) {
             $account=EdmSetting::query()->whereKey(1)->lockForUpdate()->first();
             $order=Order::query()->lockForUpdate()->findOrFail($orderId);
             $row=DB::table('edm_archive_order_metadata')->where('order_id',$orderId)->lockForUpdate()->first();
@@ -28,12 +39,21 @@ final class EdmArchiveOrderCandidate
             if (!is_array($metadata)||!in_array($row->buyer_classification,['archive_candidate','archive_test_anonymous'],true)
                 ||($metadata['synthetic_anonymous']??null)!==($row->buyer_classification==='archive_test_anonymous'))
                 throw new DomainException('ARCHIVE_CANDIDATE_METADATA');
+            $provider=$evidence!==null;
+            if ($provider && (!EdmArchiveOrderLoad::ready($account)
+                ||$evidence['revision']!==$account->revision
+                ||!hash_equals($evidence['metadata_digest'],hash('sha256',$row->metadata_ciphertext))
+                ||$evidence['series']!==$row->series
+                ||!\App\Models\User::query()->whereKey($evidence['actor'])->where('is_admin',true)->exists()
+                ||$metadata['seller_id']!==EdmSandboxSmokeFixture::IDENTIFIER
+                ||$metadata['synthetic_anonymous']!==true))
+                throw new DomainException('ARCHIVE_ORDER_EVIDENCE_CHANGED');
             $anonymous=$metadata['synthetic_anonymous'];
             $buyerId=InvoiceBuyerIdentifier::resolve($order,$anonymous);
             if (($buyerId==='11111111111')!==$anonymous) throw new DomainException('ARCHIVE_CANDIDATE_BUYER');
             $seller=['identifier'=>$metadata['seller_id']]+$sellerDetails;
             $buyer=['identifier'=>$buyerId,'address'=>$order->street_address,'city'=>$order->city,
-                'district'=>$order->district,'email'=>$order->customer_email];
+                'district'=>$order->district,'email'=>$provider?EdmArchiveSmokeFixture::EMAIL:$order->customer_email];
             if (strlen($buyerId)===10) {
                 $buyer['name']=$order->company_title;
                 $buyer['tax_office']=$order->tax_office;
@@ -57,7 +77,25 @@ final class EdmArchiveOrderCandidate
             $candidate=(new UblSaleCandidate(new InvoicePreparationXml))->archive($draft,$seller,$buyer,$date,
                 $order->order_number,$order->placed_at->copy()->timezone($tz)->toDateString(),$row->website,
                 $method,$method==='ODEMEARACISI'?'PAYTR':null,$paid,$dispatch,$metadata['carrier_vkn'],
-                $metadata['carrier_title'],$row->series,$anonymous);
+                $metadata['carrier_title'],$row->series,$anonymous,$provider);
+            if ($provider) {
+                $fields=EdmArchiveOrderLoad::fields($draft->uuid,$candidate['xml'],$candidate['header'],$row->series);
+                $json=json_encode($fields,JSON_THROW_ON_ERROR);
+                if (strlen($json)>2*1024*1024) throw new DomainException('ARCHIVE_ORDER_PAYLOAD_SIZE');
+                $draft->order_id=$order->id;
+                $draft->save();
+                $attempt=new \App\Models\EdmSubmissionAttempt();
+                $attempt->forceFill(['invoice_preparation_id'=>$draft->id,'uuid'=>$draft->uuid,
+                    'account_revision'=>$account->revision,'profile'=>'EARSIVFATURA',
+                    'payload_sha256'=>hash('sha256',$json),'state'=>'outcome_unknown'])->save();
+                DB::table('edm_archive_order_loads')->insert([
+                    'order_id'=>$order->id,'attempt_id'=>$attempt->id,'requested_by'=>$evidence['actor'],
+                    'account_revision'=>$account->revision,'series'=>$row->series,'issue_date'=>$date,
+                    'metadata_digest'=>$evidence['metadata_digest'],'payload_ciphertext'=>Crypt::encryptString($json),
+                    'state'=>'reserved_unknown','created_at'=>now(),'updated_at'=>now(),
+                ]);
+                return ['attempt_id'=>$attempt->id,'uuid'=>$draft->uuid,'submission_allowed'=>false];
+            }
             return ['xml'=>$candidate['xml'],'uuid'=>$draft->uuid,'gross_cents'=>$snapshot['gross_cents'],
                 'sha256'=>hash('sha256',$candidate['xml']),'submission_allowed'=>false];
         },3);
