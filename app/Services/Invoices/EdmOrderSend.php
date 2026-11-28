@@ -58,6 +58,8 @@ final class EdmOrderSend
         if ($autoRevision!==null) EdmArchiveFinalAutomation::assertClaim($order,$a,$id,$autoRevision);
         self::assertCurrentAmounts($order,$draft);
         if (DB::table('edm_order_send_requests')->where('attempt_id',$id)->exists()) throw new DomainException('SEND_ALREADY_RESERVED');
+        $route=$archive?null:EdmEinvoiceOrderRoute::reserved($attempt,$a);
+        if ($route!==null) EdmEinvoiceOrderRoute::assertFresh($order,$a,$route,$client);
         if ($archive) {
             $buyer=EdmArchiveOrderLoad::buyer($attempt,$a);
             if ($buyer!=='11111111111'&&EdmOrderArchivePreflight::documentType($client->taxpayer($a->username,$a->password,$buyer))!=='archive_candidate')
@@ -72,7 +74,7 @@ final class EdmOrderSend
         if ($doc['status']!=='ok'||($doc['data']['signature_present']??false)) throw new DomainException('SEND_XML_NOT_VERIFIED');
         EdmOrderDocuments::assertAmounts($doc['data']['bytes'],$draft);
         if ($archive) self::assertArchiveRecipient($doc['data']['bytes']);
-        DB::transaction(function()use($id,$actor,$a,$attempt,$order,$draft,$archive,$autoRevision){
+        DB::transaction(function()use($id,$actor,$a,$attempt,$order,$draft,$archive,$autoRevision,$route){
             $account=EdmSetting::query()->whereKey(1)->lockForUpdate()->first();
             $locked=\App\Models\Order::query()->lockForUpdate()->findOrFail($order->id);
             self::assertCurrentAmounts($locked,$draft);
@@ -82,6 +84,7 @@ final class EdmOrderSend
                 !InvoiceDispatch::eligible()->whereKey($order->id)->exists()||DB::table('edm_order_send_requests')->where('attempt_id',$id)->exists()) throw new DomainException('SEND_RESERVATION_CONFLICT');
             if ($archive&&(!self::archiveReady($account)||!EdmArchiveOrderMetadata::verified($locked,$account)))
                 throw new DomainException('ARCHIVE_SEND_CONTEXT_CHANGED');
+            if ($route!==null&&EdmEinvoiceOrderRoute::current($locked,$account)!==$route) throw new DomainException('EINVOICE_ROUTE_CHANGED');
             if ($autoRevision!==null) EdmArchiveFinalAutomation::assertClaim($locked,$account,$id,$autoRevision);
             // Revoke draft sharing before any final transport.
             if ($archive) DB::table('edm_test_document_shares')->where('attempt_id',$id)->whereNull('revoked_at')->update(['revoked_at'=>now()]);
