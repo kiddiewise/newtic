@@ -708,11 +708,12 @@ final class EdmTestClient
             $db::table('edm_archive_final_trials')->where('uuid',$f::UUID)->where('account_revision',$a->revision)->update($values);
             if ($observation!==null) $db::table('edm_archive_final_observations')->insertOrIgnore($observation);
         },3);
+        $verification=$signed?(new EdmSignatureVerifier)->verify($xml['data']['bytes']):['state'=>'unsigned','signature_verified'=>false];
         return ['send_state'=>$final->send_state,'diagnostic'=>$final->diagnostic,'portal_state'=>$portal,
             'status_diagnostic'=>$values['status_diagnostic'],'archive_flag_conflict'=>$values['archive_flag_conflict'],
             'xml_diagnostic'=>$values['xml_diagnostic'],'pdf_diagnostic'=>$values['pdf_diagnostic'],
             'signature_present'=>$signed,'post_send_artifacts_matched'=>$observation!==null,'final_artifacts_matched'=>isset($values['final_xml_sha256'],$values['final_pdf_sha256']),
-            'signature_verified'=>false,'fiscal_success_confirmed'=>false,'automatic_retry'=>false];
+            'signature_verified'=>$verification['signature_verified'],'signature_check_state'=>$verification['state'],'fiscal_success_confirmed'=>false,'automatic_retry'=>false];
     }
 
     private function safeDiagnostic(?string $value): ?string
