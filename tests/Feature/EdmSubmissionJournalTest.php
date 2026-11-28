@@ -107,6 +107,25 @@ final class EdmSubmissionJournalTest extends TestCase
         $this->assertDatabaseCount('orders',0);
     }
 
+    public function test_archive_fault_code_explanation_is_visible_without_raw_provider_fault(): void
+    {
+        $f=\App\Services\Invoices\EdmArchiveSmokeFixture::class;
+        config(['app.url'=>\App\Services\Invoices\EdmSandboxSmokeFixture::STAGING_URL,'newtic.checkout_test_mode'=>true]);
+        $account=$this->account();
+        $c=$f::prepare('2026-11-28','EA1',\App\Services\Invoices\EdmSandboxSmokeFixture::STAGING_URL);
+        DB::table('edm_sandbox_trials')->insert(['uuid'=>$f::UUID,'account_revision'=>$account->revision,
+            'issue_date'=>'2026-11-28','xml_sha256'=>$c['xml_sha256'],'request_sha256'=>$c['request_sha256'],
+            'series_warnings'=>0,'recipient_warnings'=>0,'load_status'=>'unconfirmed','diagnostic'=>'Lookup: EDM_11062',
+            'created_at'=>now(),'updated_at'=>now()]);
+        Http::preventStrayRequests(); Http::fake();
+        $admin=\App\Models\User::factory()->create();$admin->forceFill(['is_admin'=>true])->save();
+        $this->actingAs($admin)->get(route('admin.edm.edit'))->assertOk()->assertSee('EDM web adresini almamış.')
+            ->assertDontSee('e-Arşiv test PDF / XML ve durumunu sorgula');
+        Http::assertNothingSent();
+        $this->assertNull(\App\Services\Invoices\EdmFaultHints::archiveExplanation('Lookup: EDM_11047'));
+        foreach(range(11060,11074) as $code) $this->assertNotNull(\App\Services\Invoices\EdmFaultHints::archiveExplanation('Lookup: EDM_'.$code));
+    }
+
     public function test_archive_tracking_shows_fixed_ettn_before_load_only_on_sandbox_site(): void
     {
         $f=\App\Services\Invoices\EdmArchiveSmokeFixture::class;
