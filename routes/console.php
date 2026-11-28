@@ -389,3 +389,8 @@ Artisan::command('edm:verify-order-signature {attempt}',function(){
     try {$file=\App\Services\Invoices\EdmOrderDocuments::download((int)$this->argument('attempt'),'xml');$result=(new \App\Services\Invoices\EdmSignatureVerifier)->verify($file['bytes']);$this->line(json_encode($result,JSON_THROW_ON_ERROR));return $result['signature_verified']?0:1;}
     catch(\Throwable){$this->error('SIGNATURE_EVIDENCE_UNAVAILABLE');return 1;}
 })->purpose('Verify a stored exact test XML using local pinned trust; never send');
+
+Artisan::command('edm:live-monitor',function(){
+    $this->line(json_encode(['checked'=>app(\App\Services\Invoices\EdmLiveInvoiceService::class)->monitor()],JSON_THROW_ON_ERROR));return 0;
+})->purpose('Read-only live invoice status and exact document monitoring');
+Schedule::command('edm:live-monitor')->everyFifteenMinutes()->withoutOverlapping(14);

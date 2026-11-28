@@ -57,8 +57,8 @@
   <h2>Canlı fatura kayıtları</h2>
   @forelse($invoices as $invoice)
     <div class="admin-detail-line"><span>{{ $invoice->order_number }} · {{ $invoice->profile }} · {{ $invoice->invoice_number ?? 'Numara doğrulanmadı' }}</span><strong>{{ ['draft_acknowledged'=>'Taslak kabul edildi','transport_started'=>'İşlem başladı','unconfirmed'=>'Belirsiz'][$invoice->load_state] ?? $invoice->load_state }}</strong></div>
-    <p>Gönderim: {{ ['accepted_for_processing'=>'EDM kabul etti','transport_started'=>'Gönderim başladı','unconfirmed'=>'Belirsiz'][$invoice->send_state] ?? 'Başlatılmadı' }} · Durum: {{ $invoice->portal_state ?? 'Sorgulanmadı' }} {{ $invoice->diagnostic ?? '' }}</p>
-    @if($invoice->invoice_number)
+    <p>Gönderim: {{ ['accepted_for_processing'=>'EDM kabul etti','confirmed_via_readback'=>'EDM belge sorgusuyla doğrulandı','transport_started'=>'Gönderim başladı','unconfirmed'=>'Belirsiz'][$invoice->send_state] ?? 'Başlatılmadı' }} · Durum: {{ $invoice->portal_state ?? 'Sorgulanmadı' }} {{ $invoice->diagnostic ?? '' }}</p>
+    @if($invoice->invoice_number || in_array($invoice->load_state,['unconfirmed','transport_started'],true))
       <form method="POST" action="{{ route('admin.edm.live.refresh',['invoice'=>$invoice->id]) }}">@csrf <button type="submit" class="admin-secondary">Durum ve belgeleri sorgula</button></form>
     @endif
     @if($invoice->load_state==='draft_acknowledged' && $invoice->send_state===null && $active && !$checkoutTest)

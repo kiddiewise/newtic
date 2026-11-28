@@ -151,9 +151,13 @@ final class EdmLiveInvoiceService
     }
     public function refresh(int $id): array {
         [$a,$row,$draft,$payload]=self::context($id,false);
-        if (!$row->invoice_number||$row->load_state!=='draft_acknowledged') throw new DomainException('LIVE_NUMBER_UNCONFIRMED');
         $client=EdmTestClient::live($a->endpoint);
         $status=$client->liveStatus($a,$row);
+        if (!$row->invoice_number) {
+            $number=$status['data']['invoice_number']??null;
+            if (($status['status']??null)!=='ok'||!is_string($number)||!preg_match('/^'.preg_quote($row->series,'/').substr($row->issue_date,0,4).'[0-9]{9}$/D',$number)) throw new DomainException('LIVE_NUMBER_UNCONFIRMED');
+            $row->invoice_number=$number; // provisional until exact artifacts corroborate
+        }
         $portal=($status['status']??null)==='ok'&&($status['data']['invoice_number']??null)===$row->invoice_number?$status['data']['portal_state']:'unknown';
         $xml=$client->liveDocument($a,$row,$payload,'xml');
         $pdf=$client->liveDocument($a,$row,$payload,'pdf');
@@ -174,8 +178,10 @@ final class EdmLiveInvoiceService
                     'signature_present'=>$format==='xml'&&($result['data']['signature_present']??false),'created_at'=>now()]);
             }
             $final=[];
-            if ($portal==='send_succeeded'&&$locked->send_state==='accepted_for_processing'&&$xmlOk&&$pdfOk&&($xml['data']['signature_present']??false)) {
-                $final=['final_xml_sha256'=>hash('sha256',$xml['data']['bytes']),'final_pdf_sha256'=>hash('sha256',$pdf['data']['bytes'])];
+            if (!$locked->invoice_number&&$xmlOk&&$pdfOk&&$portal==='draft'&& !($xml['data']['signature_present']??false)) $final+=['invoice_number'=>$row->invoice_number,'load_state'=>'draft_acknowledged'];
+            if ($portal==='send_succeeded'&&in_array($locked->send_state,['accepted_for_processing','transport_started','unconfirmed','confirmed_via_readback'],true)&&$xmlOk&&$pdfOk&&($xml['data']['signature_present']??false)) {
+                if ($locked->send_state!=='accepted_for_processing') $final['send_state']='confirmed_via_readback';
+                $final+=['final_xml_sha256'=>hash('sha256',$xml['data']['bytes']),'final_pdf_sha256'=>hash('sha256',$pdf['data']['bytes'])];
                 if ($locked->final_xml_sha256!==null&&!hash_equals($locked->final_xml_sha256,$final['final_xml_sha256'])) throw new DomainException('LIVE_FINAL_XML_CHANGED');
                 if ($locked->final_pdf_sha256!==null) $final['final_pdf_sha256']=$locked->final_pdf_sha256;
             }
@@ -218,9 +224,30 @@ final class EdmLiveInvoiceService
             'send_state'=>$ok?'accepted_for_processing':'unconfirmed','diagnostic'=>self::diagnostic($r),'updated_at'=>now()]);
         return $ok;
     }
+    public function monitor(): int {
+        if (!EdmLiveConfiguration::active()) return 0;
+        try {$a=EdmLiveConfiguration::account();}catch(\Throwable){return 0;}
+        $ids=DB::table('edm_live_invoices')->where('account_revision',$a->revision)->where('website',$a->website)
+            ->whereNotNull('send_state')->whereNull('final_xml_sha256')
+            ->where(fn($q)=>$q->whereNull('checked_at')->orWhere('checked_at','<=',now()->subMinutes(15)))
+            ->orderBy('checked_at')->limit(2)->pluck('id');
+        foreach ($ids as $id) {
+            // Throttle even a failed lookup; no mutations or retries of Load/Send.
+            DB::table('edm_live_invoices')->where('id',$id)->update(['checked_at'=>now()]);
+            try {$this->refresh((int)$id);}catch(\Throwable){}
+        }
+        return $ids->count();
+    }
+    public function customerInvoiceId(int $orderId,int $customerId): ?int {
+        $row=DB::table('edm_live_invoices as i')->join('orders as o','o.id','=','i.order_id')
+            ->where('o.id',$orderId)->where('o.user_id',$customerId)->where('o.is_test',false)
+            ->where('i.portal_state','send_succeeded')->whereIn('i.send_state',['accepted_for_processing','confirmed_via_readback'])
+            ->whereNotNull('i.final_xml_sha256')->whereNotNull('i.final_pdf_sha256')->value('i.id');
+        return $row?(int)$row:null;
+    }
     public function download(int $id,string $format): array {
         [$a,$row]=self::context($id,false);
-        if (!in_array($format,['pdf','xml'],true)||$row->portal_state!=='send_succeeded'||$row->send_state!=='accepted_for_processing') throw new DomainException('LIVE_FINAL_UNVERIFIED');
+        if (!in_array($format,['pdf','xml'],true)||$row->portal_state!=='send_succeeded'||!in_array($row->send_state,['accepted_for_processing','confirmed_via_readback'],true)) throw new DomainException('LIVE_FINAL_UNVERIFIED');
         $signed=$row->final_xml_sha256&&$row->final_pdf_sha256&&DB::table('edm_live_invoice_documents')->where('invoice_id',$id)->where('format','xml')->where('sha256',$row->final_xml_sha256)->where('signature_present',true)->exists();
         if (!$signed) throw new DomainException('LIVE_FINAL_UNSIGNED');
         $file=DB::table('edm_live_invoice_documents')->where('invoice_id',$id)->where('format',$format)->where('sha256',$row->{'final_'.$format.'_sha256'})->first();
