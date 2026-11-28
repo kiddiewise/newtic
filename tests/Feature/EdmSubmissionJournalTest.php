@@ -271,9 +271,11 @@ final class EdmSubmissionJournalTest extends TestCase
         DB::table('edm_sandbox_trials')->insert(['uuid'=>$f::UUID,'account_revision'=>$account->revision,'issue_date'=>'2026-11-28',
             'xml_sha256'=>$c['xml_sha256'],'request_sha256'=>$c['request_sha256'],'series_warnings'=>0,'recipient_warnings'=>0,
             'load_status'=>'draft_acknowledged','allocated_invoice_id'=>$number,'created_at'=>now(),'updated_at'=>now()]);
+        $statusAvailable=false;
         Http::preventStrayRequests();
-        Http::fake([EdmTestClient::ENDPOINT=>function($request)use($f,$seller,$number,$xml){
+        Http::fake([EdmTestClient::ENDPOINT=>function($request)use($f,$seller,$number,$xml,&$statusAvailable){
             $method=$request->header('SOAPAction')[0];
+            if ($method==='GetInvoiceStatusRequest'&&!$statusAvailable) return Http::response($this->soap('GetInvoiceStatus',''));
             $body=match($method){
                 'LoginRequest'=>'<SESSION_ID>fixture-session</SESSION_ID>',
                 'LogoutRequest'=>'<REQUEST_RETURN><RETURN_CODE>0</RETURN_CODE></REQUEST_RETURN>',
@@ -284,6 +286,15 @@ final class EdmSubmissionJournalTest extends TestCase
             return Http::response($this->soap(substr($method,0,-7),$body));
         }]);
         $r=(new EdmTestClient)->refreshArchiveSmokeDocuments();
+        $this->assertSame('unconfirmed',$r['status_query']);
+        $this->assertSame('Lookup: STATUS_EMPTY',$r['status_diagnostic']);
+        $this->assertSame('matched',$r['xml_query']);
+        $this->assertSame('matched',$r['pdf_query']);
+        $this->assertFalse(\App\Services\Invoices\EdmArchiveOrderLoad::ready($account));
+        $statusAvailable=true;
+        $r=(new EdmTestClient)->refreshArchiveSmokeDocuments();
+        $this->assertSame('matched',$r['status_query']);
+        $this->assertTrue(\App\Services\Invoices\EdmArchiveOrderLoad::ready($account));
         $this->assertSame('matched',$r['xml_query']);
         $this->assertSame('matched',$r['pdf_query']);
         $this->assertSame('not_reported',$r['archive_report']);
