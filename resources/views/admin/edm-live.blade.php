@@ -1,0 +1,76 @@
+@extends('admin.layout')
+@section('title','EDM ortam yönetimi | NEWTIC')
+@section('content')
+<div class="admin-page-heading"><div><p class="admin-eyebrow">FATURA YÖNETİMİ</p><h1>EDM ortam yönetimi</h1><p>Test ve canlı hesaplar ayrı tutulur.</p></div><a class="admin-secondary" href="{{ route('admin.edm.edit') }}">Test hesabı ayarları</a></div>
+@if($errors->any())<div class="admin-alert admin-alert-error" role="alert">{{ $errors->first() }}</div>@endif
+@if(session('success'))<div class="admin-alert" role="status">{{ session('success') }}</div>@endif
+<section class="admin-panel">
+  <h2>Çalışma ortamı: {{ $active ? 'Canlı' : 'Test' }}</h2>
+  <p>Canlı ortam gerçek mali belge oluşturur. Seçim tek başına belge göndermez.</p>
+  @if($checkoutTest)<p>Mağaza test siparişi modunda. Canlı fatura gönderimi için gerçek satış ortamı gerekir.</p>@endif
+  <form method="POST" action="{{ route('admin.edm.live.select') }}" class="admin-form">@csrf
+    <label>Ortam<select name="mode"><option value="test" @selected(!$active)>Test</option><option value="live" @selected($active)>Canlı</option></select></label>
+    <label class="admin-check"><input type="checkbox" name="confirm_live" value="1"> Canlı ortamın gerçek mali belgeler oluşturabileceğini onaylıyorum.</label>
+    <button class="admin-primary" type="submit">Ortamı kaydet</button>
+  </form>
+</section>
+<section class="admin-panel">
+  <h2>Canlı EDM hesabı</h2>
+  @if($configured)<p>Doğrulanmış firma: {{ $merchantTitle }} · Servis: {{ $endpoint }}</p>@endif
+  <p>EDM'nin firmanıza tahsis ettiği HTTPS EFaturaEDM.svc adresini ve web servis erişim bilgilerini kullanın. Bu form yalnızca bağlantı, firma ve seri doğrular.</p>
+  <form method="POST" action="{{ route('admin.edm.live.configure') }}" enctype="multipart/form-data" class="admin-form">@csrf
+    <label>Canlı servis adresi<input type="url" name="endpoint" required maxlength="512" value="{{ $endpoint ?? '' }}" placeholder="https://…edmbilisim.com.tr/EFaturaEDM/EFaturaEDM.svc"></label>
+    <label>Canlı kullanıcı adı<input name="username" required maxlength="255" autocomplete="off"></label>
+    <label>Canlı şifre<input name="password" required type="password" maxlength="1024" autocomplete="new-password"></label>
+    <label>Firma VKN/TCKN<input name="seller_id" inputmode="numeric" required maxlength="11"></label>
+    <label>Firma adresi<input name="address" required maxlength="1000"></label>
+    <label>İlçe<input name="district" required maxlength="255"></label><label>İl<input name="city" required maxlength="255"></label>
+    <label>Vergi dairesi<input name="tax_office" required maxlength="255"></label>
+    <label>Şahıs firması adı<input name="first_name" maxlength="255"></label><label>Şahıs firması soyadı<input name="last_name" maxlength="255"></label>
+    <label>Aktif e-Fatura serisi<input name="einvoice_series" maxlength="3"></label>
+    <label>Aktif internet e-Arşiv serisi<input name="archive_series" maxlength="3"></label>
+    <label>Onaylı e-Fatura XSLT şablonu<input name="template" type="file" accept=".xsl,.xslt"></label>
+    <label class="admin-check"><input type="checkbox" name="confirm_live_account" value="1" required> Bu canlı hesap ve firma bilgilerini kullanmaya yetkiliyim.</label>
+    <button class="admin-primary" type="submit">Canlı hesabı doğrula ve kaydet</button>
+  </form>
+</section>
+<section class="admin-panel">
+  <h2>Fatura bekleyen gerçek siparişler</h2>
+  <p>Alıcının mükellefiyeti EDM üzerinden sorgulanır. Kimliksiz alıcılar ve eksik KDV/sevk bilgileri otomatik işlenmez. İlk canlı belgeyi kontrol ederek gönderin.</p>
+  @forelse($orders as $order)
+    <details><summary>{{ $order->order_number }} · {{ number_format($order->total_cents/100,2,',','.') }} TL</summary>
+      <form method="POST" action="{{ route('admin.edm.live.load',['order'=>$order->id]) }}" class="admin-form">@csrf
+        <label>e-Fatura posta kutusu (birden çok etiket varsa)<input name="alias" maxlength="259"></label>
+        <label>Kargo KDV oranı<select name="shipping_rate"><option value="">Seçiniz (kargo varsa)</option><option value="1">%1</option><option value="10">%10</option><option value="20">%20</option></select></label>
+        <p>e-Arşiv internet satışı ise gerçek ödeme ve sevk bilgilerini girin.</p>
+        <label>Ödeme tarihi<input type="date" name="payment_date"></label><label>Sevk tarihi<input type="date" name="dispatch_date"></label>
+        <label>Taşıyıcı VKN<input name="carrier_vkn" maxlength="10"></label><label>Taşıyıcı unvanı<input name="carrier_title" maxlength="255"></label>
+        <label class="admin-check"><input type="checkbox" name="confirm_metadata" value="1"> Ödeme ve sevk bilgilerinin doğruluğunu onaylıyorum.</label>
+        <label class="admin-check"><input type="checkbox" name="confirm_load" value="1" required> Gerçek EDM taslağının oluşturulmasını onaylıyorum.</label>
+        <button class="admin-primary" type="submit" @disabled(!$active||$checkoutTest)>Canlı fatura oluştur</button>
+      </form>
+    </details>
+  @empty<p>Fatura bekleyen uygun gerçek sipariş bulunamadı.</p>@endforelse
+  {{ $orders->links() }}
+</section>
+<section class="admin-panel">
+  <h2>Canlı fatura kayıtları</h2>
+  @forelse($invoices as $invoice)
+    <div class="admin-detail-line"><span>{{ $invoice->order_number }} · {{ $invoice->profile }} · {{ $invoice->invoice_number ?? 'Numara doğrulanmadı' }}</span><strong>{{ ['draft_acknowledged'=>'Taslak kabul edildi','transport_started'=>'İşlem başladı','unconfirmed'=>'Belirsiz'][$invoice->load_state] ?? $invoice->load_state }}</strong></div>
+    <p>Gönderim: {{ ['accepted_for_processing'=>'EDM kabul etti','transport_started'=>'Gönderim başladı','unconfirmed'=>'Belirsiz'][$invoice->send_state] ?? 'Başlatılmadı' }} · Durum: {{ $invoice->portal_state ?? 'Sorgulanmadı' }} {{ $invoice->diagnostic ?? '' }}</p>
+    @if($invoice->invoice_number)
+      <form method="POST" action="{{ route('admin.edm.live.refresh',['invoice'=>$invoice->id]) }}">@csrf <button type="submit" class="admin-secondary">Durum ve belgeleri sorgula</button></form>
+    @endif
+    @if($invoice->load_state==='draft_acknowledged' && $invoice->send_state===null && $active && !$checkoutTest)
+      <form method="POST" action="{{ route('admin.edm.live.send',['invoice'=>$invoice->id]) }}" class="admin-form">@csrf
+        <label class="admin-check"><input type="checkbox" name="confirm_send" value="1" required> Gerçek faturanın nihai EDM gönderimini onaylıyorum.</label>
+        <button class="admin-primary" type="submit">Nihai faturayı gönder</button>
+      </form>
+    @endif
+    @if($invoice->portal_state==='send_succeeded' && $invoice->final_xml_sha256 && $invoice->final_pdf_sha256)
+      <a href="{{ route('admin.edm.live.download',['invoice'=>$invoice->id,'format'=>'pdf']) }}">PDF indir</a> · <a href="{{ route('admin.edm.live.download',['invoice'=>$invoice->id,'format'=>'xml']) }}">XML indir</a>
+    @endif
+  @empty<p>Henüz canlı fatura yok.</p>@endforelse
+  {{ $invoices->links() }}
+</section>
+@endsection
