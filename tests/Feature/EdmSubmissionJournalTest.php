@@ -295,15 +295,15 @@ final class EdmSubmissionJournalTest extends TestCase
         DB::table('edm_sandbox_trials')->insert(['uuid'=>$f::UUID,'account_revision'=>$account->revision,'issue_date'=>'2026-11-28',
             'xml_sha256'=>$c['xml_sha256'],'request_sha256'=>$c['request_sha256'],'series_warnings'=>0,'recipient_warnings'=>0,
             'load_status'=>'draft_acknowledged','allocated_invoice_id'=>$number,'created_at'=>now(),'updated_at'=>now()]);
-        $statusAvailable=false;
+        $statusAvailable=false;$archiveFlag='false';$statusNumber=$number;
         Http::preventStrayRequests();
-        Http::fake([EdmTestClient::ENDPOINT=>function($request)use($f,$seller,$number,$xml,&$statusAvailable){
+        Http::fake([EdmTestClient::ENDPOINT=>function($request)use($f,$seller,$number,$xml,&$statusAvailable,&$archiveFlag,&$statusNumber){
             $method=$request->header('SOAPAction')[0];
             if ($method==='GetInvoiceStatusRequest'&&!$statusAvailable) return Http::response($this->soap('GetInvoiceStatus',''));
             $body=match($method){
                 'LoginRequest'=>'<SESSION_ID>fixture-session</SESSION_ID>',
                 'LogoutRequest'=>'<REQUEST_RETURN><RETURN_CODE>0</RETURN_CODE></REQUEST_RETURN>',
-                'GetInvoiceStatusRequest'=>'<INVOICE_STATUS UUID="'.$f::UUID.'" ID="'.$number.'"><HEADER><EARCHIVE>true</EARCHIVE><PROFILEID>EARSIVFATURA</PROFILEID></HEADER><STATUS>LOAD - SUCCEED</STATUS><DIRECTION>OUT</DIRECTION></INVOICE_STATUS>',
+                'GetInvoiceStatusRequest'=>'<INVOICE_STATUS UUID="'.$f::UUID.'" ID="'.$statusNumber.'"><HEADER><EARCHIVE>'.$archiveFlag.'</EARCHIVE><PROFILEID>EARSIVFATURA</PROFILEID></HEADER><STATUS>LOAD - SUCCEED</STATUS><DIRECTION>OUT</DIRECTION></INVOICE_STATUS>',
                 'GetInvoiceRequest'=>'<INVOICE UUID="'.$f::UUID.'" ID="'.$number.'"><HEADER><SENDER>'.$seller::IDENTIFIER.'</SENDER><RECEIVER>11111111111</RECEIVER><PROFILEID>EARSIVFATURA</PROFILEID></HEADER><CONTENT>'.base64_encode(str_contains($request->body(),'<INVOICE_CONTENT_TYPE>XML</INVOICE_CONTENT_TYPE>')?$xml:"%PDF-1.4\nfixture\n%%EOF\n").'</CONTENT></INVOICE>',
                 default=>throw new \RuntimeException('Unexpected SOAP mutation'),
             };
@@ -316,6 +316,18 @@ final class EdmSubmissionJournalTest extends TestCase
         $this->assertSame('matched',$r['pdf_query']);
         $this->assertFalse(\App\Services\Invoices\EdmArchiveOrderLoad::ready($account));
         $statusAvailable=true;
+        $statusNumber='EA12026000000002';
+        $r=(new EdmTestClient)->refreshArchiveSmokeDocuments();
+        $this->assertSame('unconfirmed',$r['status_query']);
+        $this->assertSame('Lookup: STATUS_ARCHIVE_CORROBORATION_MISMATCH',$r['status_diagnostic']);
+        $this->assertFalse(\App\Services\Invoices\EdmArchiveOrderLoad::ready($account));
+        $statusNumber=$number;
+        $r=(new EdmTestClient)->refreshArchiveSmokeDocuments();
+        $this->assertSame('matched_via_xml',$r['status_query']);
+        $this->assertSame('Lookup: STATUS_ARCHIVE_FLAG_CONFLICT',$r['status_diagnostic']);
+        $this->assertTrue(\App\Services\Invoices\EdmArchiveOrderLoad::ready($account));
+        $this->assertFalse($r['fiscal_success_confirmed']);
+        $archiveFlag='true';
         $r=(new EdmTestClient)->refreshArchiveSmokeDocuments();
         $this->assertSame('matched',$r['status_query']);
         $this->assertTrue(\App\Services\Invoices\EdmArchiveOrderLoad::ready($account));
