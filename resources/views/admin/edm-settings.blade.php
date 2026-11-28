@@ -1,6 +1,13 @@
 @extends('admin.layout')
 @section('title','Fatura Entegrasyonları | NEWTIC')
 @section('content')
+<section class="admin-panel">
+  <h2>Bu mağazanın EDM hazırlık kontrolü</h2>
+  <p>Her kurulum kendi alan adı, hesap doğrulaması ve belge kanıtlarıyla değerlendirilir. Canlı gönderim kapalıdır.</p>
+  @foreach(['canonical_https_url'=>'HTTPS mağaza adresi','sandbox_checkout'=>'Test siparişi modu','account_verified'=>'EDM hesap doğrulaması','invoice_tables'=>'Fatura tabloları','einvoice_fixture_ready'=>'e-Fatura test rotası','archive_draft_ready'=>'e-Arşiv test taslağı','archive_final_ready'=>'e-Arşiv test gönderimi','identified_recipient_scope'=>'Kimlikli test alıcı kapsamı','signature_verifier_available'=>'XML imza doğrulama aracı','signature_trust_configured'=>'Sabitlenmiş güvenilir test sertifikası'] as $key=>$label)
+    <div class="admin-detail-line"><span>{{ $label }}</span><strong>{{ $installationReadiness[$key] ? 'Hazır' : 'Kontrol gerekli' }}</strong></div>
+  @endforeach
+</section>
 <div class="admin-page-heading">
   <div><p class="admin-eyebrow">SİSTEM AYARLARI</p><h1>Fatura Entegrasyonları</h1><p>EDM e-Fatura ve e-Arşiv bağlantısı</p></div>
 </div>
