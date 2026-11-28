@@ -114,9 +114,12 @@ final class UblSaleCandidate
     {
         if (!preg_match('/^[A-Z0-9]{3}$/D',$series) || in_array($series,['GIB','ABC'],true)) throw new DomainException('İnternet satışına özel belge serisi seçilmeli.');
         $this->field($buyer,'email',254);
-        if ($providerDraft && (!EdmStoreScope::sandboxOrders()
-            ||EdmStoreScope::website()!==EdmSandboxSmokeFixture::STAGING_URL
-            ||($seller['identifier']??null)!==EdmSandboxSmokeFixture::IDENTIFIER
+        $account=$providerDraft?\App\Models\EdmSetting::query()->find(1):null;
+        $merchant=$providerDraft?EdmMerchantProfile::current($account):null;
+        if ($providerDraft && (!EdmMerchantProfile::scope($account)
+            ||$website!==EdmStoreScope::website()
+            ||($seller['identifier']??null)!==($merchant['seller']['identifier']??EdmSandboxSmokeFixture::IDENTIFIER)
+            ||($merchant&&($seller!==$merchant['seller']||$series!==$merchant['archive_series']))
             ||($buyer['email']??null)!==EdmArchiveSmokeFixture::EMAIL
             ||!preg_match('/^[0-9]{10,11}$/D',$buyer['identifier']??'')
             ||(($buyer['identifier']??null)==='11111111111')!==$anonymousArchivePermitted))
