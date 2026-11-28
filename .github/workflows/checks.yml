@@ -466,7 +466,7 @@ jobs:
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.NEWTIC_DEPLOY_ENABLED == 'true' && !contains(github.event.head_commit.message, '[package-only]')
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 18
     permissions:
       contents: read
       statuses: write
@@ -476,6 +476,7 @@ jobs:
           SSH_KEY: ${{ secrets.NEWTIC_SSH_PRIVATE_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.NEWTIC_SSH_KNOWN_HOSTS }}
           GH_TOKEN: ${{ github.token }}
+          ORDER_ACCEPTANCE: ${{ contains(github.event.head_commit.message, '[edm-order-acceptance]') }}
           FINAL_TEST: ${{ contains(github.event.head_commit.message, '[edm-archive-final]') }}
         run: |
           set -euo pipefail
@@ -507,6 +508,16 @@ jobs:
               state=$(printf '%s\n' "$summary" | head -n 1)
               description=$(printf '%s\n' "$summary" | tail -n 1)
             fi
+          fi
+          # Only the explicit release marker can create one isolated synthetic order.
+          if [[ -s ~/.ssh/newtic-evidence-key && -s ~/.ssh/known_hosts ]]; then
+            if [[ "$ORDER_ACCEPTANCE" == "true" ]]; then
+              order_command='edm:order-acceptance RUN-ONE-ISOLATED-ARCHIVE-ORDER'
+            else
+              order_command='edm:order-acceptance-status'
+            fi
+            timeout 300 ssh -p 65002 -i ~/.ssh/newtic-evidence-key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=15 u880685189@147.79.123.121 "cd \"\$HOME/domains/powderblue-dinosaur-538060.hostingersite.com/newtic\" && php artisan $order_command --no-ansi" > "$RUNNER_TEMP/edm-order-acceptance.json" 2>/dev/null || true
+            python3 -c 'import json,re,sys; raw=open(sys.argv[1]).read().strip(); print("EDM_ORDER_ACCEPTANCE",raw) if re.fullmatch(r"ACCEPTANCE_[A-Z_]{1,80}",raw) else None; d=json.loads(raw); allowed={k:v for k,v in d.items() if k in ("state","diagnostic","load","send","portal","xml","pdf","signature_present","signature_verified","fiscal_success_confirmed","automatic_retry") and (v is None or isinstance(v,bool) or isinstance(v,str) and re.fullmatch(r"[A-Za-z0-9_ :\-]{1,100}",v))}; print("EDM_ORDER_ACCEPTANCE",json.dumps(allowed))' "$RUNNER_TEMP/edm-order-acceptance.json" 2>/dev/null || true
           fi
           # Only the allowlisted state and technical fault code may be emitted.
           printf 'EDM_TEST_EVIDENCE %s: %s\n' "$state" "$description"
