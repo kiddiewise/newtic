@@ -86,4 +86,13 @@ show(shipment)
 carrier = select(shipment, "gonderiTasiyan")
 show(carrier)
 show(select(carrier, "tuzelKisi"))
+# Fail closed if the confirmed wire contract changes.
+assert element_info(details) == ("", "INTERNETSALESDETAILS")
+for field in ("webAdresi", "odemeSekli", "odemeAracisiAdi", "odemeTarihi", "gonderiBilgileri"):
+    assert element_info(select(details, field)) == ("http://tempuri.org/", field)
+for node, field in ((details, "odemeTarihi"), (shipment, "gonderimTarihi")):
+    d = select(node, field)
+    assert qname(d, d.get("type")) == (XS, "date")
+    assert element_info(d) == ("http://tempuri.org/", field)
+assert element_info(select(select(carrier, "tuzelKisi"), "vkn")) == ("http://tempuri.org/", "vkn")
 print("EDM archive schema metadata inspection completed")
