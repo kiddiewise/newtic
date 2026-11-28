@@ -13,7 +13,7 @@ final class EdmStatusMonitor
     {
         $out=['checked'=>0,'failed'=>0,'final_checked'=>false];
         $a=EdmSetting::query()->find(1);
-        if (!EdmStoreScope::sandboxOrders()||!$a?->configured()||!$a->revision||$a->probe_status!=='ok') return $out;
+        if (!EdmMerchantProfile::scope($a)||!$a?->configured()||!$a->revision||$a->probe_status!=='ok') return $out;
         $ids=EdmSubmissionAttempt::query()->from('edm_submission_attempts as a')
             ->join('invoice_preparations as p','p.id','=','a.invoice_preparation_id')
             ->join('orders as o','o.id','=','p.order_id')

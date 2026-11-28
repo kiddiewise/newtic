@@ -29,8 +29,11 @@ final class EdmMerchantProfile
         } catch(\Throwable) {return null;}
     }
 
+    public static function legacyFor(?EdmSetting $a): bool {
+        return self::legacy()&&(!$a?->revision||!DB::table('edm_merchant_profiles')->where('account_revision',$a->revision)->exists());
+    }
     public static function scope(?EdmSetting $a): bool {
-        return EdmStoreScope::sandboxOrders()&&(self::legacy()||self::current($a)!==null);
+        return EdmStoreScope::sandboxOrders()&&(self::legacyFor($a)||self::current($a)!==null);
     }
     public static function template(EdmSetting $a): ?string {
         $p=self::current($a);

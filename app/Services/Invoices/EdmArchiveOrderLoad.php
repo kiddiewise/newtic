@@ -15,7 +15,7 @@ final class EdmArchiveOrderLoad
     public static function ready(?EdmSetting $account): bool
     {
         if ($p=EdmMerchantProfile::current($account)) return is_string($p['archive_series']);
-        if (!EdmStoreScope::sandboxOrders()||!EdmMerchantProfile::legacy()
+        if (!EdmStoreScope::sandboxOrders()||!EdmMerchantProfile::legacyFor($account)
             ||!$account?->configured()||!$account->revision||$account->probe_status!=='ok') return false;
         $trial=DB::table('edm_sandbox_trials')->where('uuid',EdmArchiveSmokeFixture::UUID)
             ->where('account_revision',$account->revision)->where('load_status','draft_acknowledged')

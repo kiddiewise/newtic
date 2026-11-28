@@ -19,7 +19,7 @@ final class InvoiceDispatch
     }
     public static function ready(?EdmSetting $account): bool {
         if ($p=EdmMerchantProfile::current($account)) return $p['einvoice_series']!==null&&EdmMerchantProfile::template($account)!==null;
-        return EdmMerchantProfile::legacy() && self::staging() && $account?->configured() && $account->revision && $account->probe_status==='ok'
+        return EdmMerchantProfile::legacyFor($account) && self::staging() && $account?->configured() && $account->revision && $account->probe_status==='ok'
             && DB::table('edm_sandbox_trials')->whereIn('uuid',[EdmSecondSandboxFixture::UUID,EdmSecondSandboxFixture::NAMESPACE_UUID])
             ->where('account_revision',$account->revision)->where('load_status','draft_acknowledged')
             ->whereNotNull('allocated_invoice_id')->exists()
@@ -46,7 +46,7 @@ final class InvoiceDispatch
             if (DB::table('edm_archive_order_metadata')->where('order_id',$orderId)->exists()) throw new DomainException('Bu sipariş için e-Arşiv hazırlığı mevcut; e-Fatura gönderimi kapalı.');
             if (!$order->is_test||!self::eligible()->whereKey($orderId)->exists()) throw new DomainException('Sipariş ödeme ve ortam koşullarını karşılamıyor.');
             $route=EdmEinvoiceOrderRoute::current($order,$account);
-            if (!EdmMerchantProfile::legacy()||EdmMerchantProfile::current($account)!==null) {
+            if (!EdmMerchantProfile::legacyFor($account)) {
                 if (!self::ready($account)||$route===null) throw new DomainException('MERCHANT_EINVOICE_ROUTE_REQUIRED');
                 if ($source==='auto'&&!EdmMerchantProfile::proven($account,'TEMELFATURA')) throw new DomainException('MERCHANT_AUTO_REQUIRES_ACCEPTANCE');
             }
