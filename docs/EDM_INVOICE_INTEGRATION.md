@@ -175,3 +175,8 @@ With separate explicit admin confirmation, save validated test order payment/dis
 ## v1.0.60 — isolated archive trial observability
 
 The original sandbox admin can see the fixed synthetic archive ETTN even before a trial row exists, with current-account acknowledgement and allocated number if present. No external lookup occurs on page render. Readback distinguishes matching status with missing/unverified documents from fully matched XML and PDF; neither implies fiscal issuance. Existing one-shot fixed UUID and exact current-date GIB validation remain mandatory; no real order, SendInvoice, automatic retry or live endpoint. A separately marked staging release [edm-archive-smoke] is required to attempt the synthetic load and readback after CI. Provider acceptance remains unverified until the real result is inspected.
+
+
+## v1.0.61 — archive error diagnostics and contract audit
+
+The first archive trial returned EDM_11062 without retained descriptions. Supplied EDM Web Servis Hata Kodları.txt identifies 11062 as missing website; 11060–11074 cover internet-sale fields. Admin UI shows static code descriptions even when raw fault descriptions are absent, with no new provider request. The test service WSDL could not be retrieved directly from the development environment. A read-only CI audit of the actual test single WSDL inspects the qualified element names and sequence for LoadInvoice/HEADER/INTERNETSALESDETAILS and its nested carrier fields. Until that contract is inspected, namespace/order changes are unverified; do not resend the reserved UUID or trigger a new provider mutation. GIB report schema is separate from EDM SOAP and cannot settle the latter's wire format.
