@@ -44,6 +44,7 @@ final class InvoiceDispatch
             $order=Order::query()->lockForUpdate()->findOrFail($orderId);
             if (DB::table('edm_archive_order_metadata')->where('order_id',$orderId)->exists()) throw new DomainException('Bu sipariş için e-Arşiv hazırlığı mevcut; e-Fatura gönderimi kapalı.');
             if (!$order->is_test||!self::eligible()->whereKey($orderId)->exists()) throw new DomainException('Sipariş ödeme ve ortam koşullarını karşılamıyor.');
+            EdmEinvoiceOrderRoute::current($order,$account);
             if ($source==='auto') EdmOrderTypeRouter::assertAutoEinvoice($order,$account);
             if ($source==='auto'&&($order->status!=='completed'||!$order->statusChanges()->where('to_status','completed')->where('created_at','>=',$account->auto_invoice_since)->exists())) throw new DomainException('Otomatik fatura koşulu sağlanmadı.');
             if (DB::table('invoice_dispatch_requests')->where('order_id',$orderId)->exists()
