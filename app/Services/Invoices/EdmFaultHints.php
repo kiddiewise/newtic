@@ -13,6 +13,29 @@ use DOMXPath;
  */
 final class EdmFaultHints
 {
+    /** Fixed descriptions from the supplied EDM error-code list; not raw SOAP text. */
+    public static function archiveExplanation(?string $diagnostic): ?string
+    {
+        if (!is_string($diagnostic)||!preg_match('/^Lookup: EDM_(1106[0-9]|1107[0-4])$/D',$diagnostic,$m)) return null;
+        return [
+            '11060'=>'İnternet satış işareti eksik.',
+            '11061'=>'İnternet satış detayları eksik.',
+            '11062'=>'EDM web adresini almamış.',
+            '11063'=>'Web adresi verilmemiş veya boş.',
+            '11064'=>'Ödeme şekli eksik.',
+            '11065'=>'Gönderim tarihi eksik.',
+            '11066'=>'Taşıyıcının gerçek veya tüzel kişi bilgisi eksik.',
+            '11067'=>'Taşıyıcı için yalnızca bir kişi türü verilmelidir.',
+            '11068'=>'Gerçek kişi taşıyıcının adı veya TCKN bilgisi eksik/hatalı.',
+            '11069'=>'Taşıyıcı TCKN biçimi hatalı.',
+            '11070'=>'Tüzel kişi taşıyıcının unvanı veya VKN bilgisi eksik/hatalı.',
+            '11071'=>'Taşıyıcı VKN biçimi hatalı.',
+            '11072'=>'Ödeme tarihi eksik.',
+            '11073'=>'EDM ödeme tarihi onayını alamamış.',
+            '11074'=>'EDM ödeme tarihi onayını alamamış.',
+        ][$m[1]]??null;
+    }
+
     private static function descriptions(DOMElement $fault): array
     {
         $xp=new DOMXPath($fault->ownerDocument);
