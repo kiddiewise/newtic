@@ -18,7 +18,7 @@ final class EdmArchiveOrderLoad
             ||!$account?->configured()||!$account->revision||$account->probe_status!=='ok') return false;
         $trial=DB::table('edm_sandbox_trials')->where('uuid',EdmArchiveSmokeFixture::UUID)
             ->where('account_revision',$account->revision)->where('load_status','draft_acknowledged')
-            ->where('status_query','matched')->where('xml_query','matched')->where('pdf_query','matched')->first();
+            ->whereIn('status_query',['matched','matched_via_xml'])->where('xml_query','matched')->where('pdf_query','matched')->first();
         return $trial && preg_match('/^[A-Z0-9]{3}[0-9]{13}$/D',$trial->allocated_invoice_id??'')
             && DB::table('edm_sandbox_documents')->where('uuid',$trial->uuid)
                 ->where('account_revision',$account->revision)->where('invoice_id',$trial->allocated_invoice_id)
