@@ -740,6 +740,20 @@ final class EdmTestClient
         });
     }
 
+    /** Separate read-only status corroboration, never used by final send. */
+    public function corroborateArchiveOrderStatus(int $attemptId): array
+    {
+        [$account,$attempt,$draft]=EdmOrderDocuments::context($attemptId);
+        if ($attempt->profile!=='EARSIVFATURA') throw new \DomainException('ARCHIVE_CORROBORATION_SCOPE');
+        $checks=\Illuminate\Support\Facades\DB::table('edm_order_document_checks')->where('attempt_id',$attemptId)
+            ->where('account_revision',$account->revision)->where('state','matched')->whereIn('format',['xml','pdf'])->distinct()->count('format');
+        if ($checks!==2) throw new \DomainException('ARCHIVE_CORROBORATION_DOCUMENTS');
+        $xml=EdmOrderDocuments::download($attemptId,'xml');
+        EdmOrderDocuments::download($attemptId,'pdf');
+        EdmOrderDocuments::assertAmounts($xml['bytes'],$draft);
+        return $this->lookupInvoiceStatus($account->username,$account->password,$attempt->uuid,'EARSIVFATURA',$attempt->observed_invoice_number);
+    }
+
     public function sendReservedOrderDraft(\App\Models\EdmSubmissionAttempt $attempt,\App\Models\EdmSetting $account): array
     {
         [$current,$row]=EdmOrderDocuments::context($attempt->id);
