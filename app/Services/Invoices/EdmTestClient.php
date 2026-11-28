@@ -662,6 +662,21 @@ final class EdmTestClient
             'xml_diagnostic'=>$xmlOk?null:$this->safeDiagnostic($xml['diagnostic']??null),
             'pdf_diagnostic'=>$pdfOk?null:$this->safeDiagnostic($pdf['diagnostic']??null),
             'signature_present'=>$signed,'checked_at'=>now(),'updated_at'=>now()];
+        // A completed test transmission and exact returned documents are
+        // independent from signature evidence. Never expose unsigned files
+        // as official invoices, but permit further synthetic transport tests.
+        $observation=null;
+        if ($portal==='send_succeeded'&&$xmlOk&&$pdfOk) {
+            $observation=['uuid'=>$f::UUID,'account_revision'=>$a->revision,'invoice_id'=>$final->invoice_id,
+                'signature_present'=>$signed,'observed_at'=>now()];
+            foreach (['xml'=>$xml,'pdf'=>$pdf] as $format=>$artifact) {
+                $bytes=$artifact['data']['bytes'];
+                if ($bytes===''||strlen($bytes)>2*1024*1024) throw new \DomainException('ARCHIVE_FINAL_ARTIFACT_SIZE');
+                $observation[$format.'_sha256']=hash('sha256',$bytes);
+                $observation[$format.'_ciphertext']=\Illuminate\Support\Facades\Crypt::encryptString(base64_encode($bytes));
+            }
+            $observation['pair_sha256']=hash('sha256',$observation['xml_sha256'].$observation['pdf_sha256']);
+        }
         // Final artifacts are separately preserved only after successful send
         // status and a signature element. Presence is not cryptographic verification.
         if ($portal==='send_succeeded'&&$signed&&$pdfOk) {
@@ -675,15 +690,16 @@ final class EdmTestClient
                 $values['final_'.$format.'_ciphertext']=\Illuminate\Support\Facades\Crypt::encryptString(base64_encode($bytes));
             }
         }
-        $db::transaction(function()use($db,$a,$f,$values){
+        $db::transaction(function()use($db,$a,$f,$values,$observation){
             $account=\App\Models\EdmSetting::query()->whereKey(1)->lockForUpdate()->first();
             if (!$account||$account->revision!==$a->revision||$account->probe_status!=='ok') throw new \DomainException('ARCHIVE_FINAL_ACCOUNT_CHANGED');
             $db::table('edm_archive_final_trials')->where('uuid',$f::UUID)->where('account_revision',$a->revision)->update($values);
+            if ($observation!==null) $db::table('edm_archive_final_observations')->insertOrIgnore($observation);
         },3);
         return ['send_state'=>$final->send_state,'diagnostic'=>$final->diagnostic,'portal_state'=>$portal,
             'status_diagnostic'=>$values['status_diagnostic'],'archive_flag_conflict'=>$values['archive_flag_conflict'],
             'xml_diagnostic'=>$values['xml_diagnostic'],'pdf_diagnostic'=>$values['pdf_diagnostic'],
-            'signature_present'=>$signed,'final_artifacts_matched'=>isset($values['final_xml_sha256'],$values['final_pdf_sha256']),
+            'signature_present'=>$signed,'post_send_artifacts_matched'=>$observation!==null,'final_artifacts_matched'=>isset($values['final_xml_sha256'],$values['final_pdf_sha256']),
             'signature_verified'=>false,'fiscal_success_confirmed'=>false,'automatic_retry'=>false];
     }
 
