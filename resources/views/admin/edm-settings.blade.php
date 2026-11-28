@@ -175,12 +175,27 @@
     @else <p role="alert">XML belge kimliği doğrulanamadı. Bu sonuç belgenin bulunmadığını kesinleştirmez.</p>@endif
   @endif
 </section>
+@if($archiveUuid ?? null)
+<section class="admin-panel">
+  <div class="admin-panel-title"><h2>NEWTIC e-Arşiv test takibi</h2></div>
+  <p>Sadece bu mağazanın sabit sentetik denemesi. EDM portalında aşağıdaki ETTN ile arayın. Bu ekran belge yüklemez veya göndermez.</p>
+  <div class="admin-detail-line" style="overflow-wrap:anywhere"><span>Test ETTN</span><strong>{{ $archiveUuid }}</strong></div>
+  <div class="admin-detail-line"><span>Fatura numarası</span><strong>{{ $archiveTrial?->allocated_invoice_id ?? 'Henüz doğrulanmadı' }}</strong></div>
+  @if(!$archiveTrial)
+    <p role="status">Bu EDM hesap sürümünde kayıtlı e-Arşiv denemesi yok. Fatura kabulü henüz doğrulanmadı.</p>
+  @elseif($archiveTrial->load_status==='draft_acknowledged')
+    <p role="status">EDM taslak yüklemesini onayladı. Nihai gönderim ve raporlama doğrulanmış değildir.</p>
+  @else
+    <p role="alert">Yükleme sonucu belirsiz veya doğrulanamadı. Aynı ETTN ile yeniden yükleme yapmayın.</p>
+  @endif
+</section>
+@endif
 @if(!empty($sandboxTrials) && count($sandboxTrials))
 <section class="admin-panel">
   <div class="admin-panel-title"><h2>EDM kontrollü test kayıtları</h2></div>
   <p>Yalnızca test hesabı. Taslak onayı, imza veya GİB gönderim başarısı değildir. Tekrar yükleme yapılamaz.</p>
   @foreach($sandboxTrials as $trial)
-    @if($trial->uuid===\App\Services\Invoices\EdmArchiveSmokeFixture::UUID && $trial->load_status==='draft_acknowledged')
+    @if($trial->uuid===$archiveUuid && $trial->load_status==='draft_acknowledged')
       <form method="POST" action="{{ route('admin.edm.archive.refresh') }}" class="admin-form">@csrf<button class="admin-secondary" type="submit">e-Arşiv test PDF / XML ve durumunu sorgula</button></form>
     @endif
     <div class="admin-detail-line" style="overflow-wrap:anywhere"><span>ETTN</span><strong>{{ $trial->uuid }}</strong></div>
