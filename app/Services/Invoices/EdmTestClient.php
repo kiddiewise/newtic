@@ -542,6 +542,34 @@ final class EdmTestClient
             'already_reserved'=>$existing,'automatic_retry'=>false,'fiscal_success_confirmed'=>false];
     }
 
+    /** One committed synthetic order reservation, no retry or final send. */
+    public function loadReservedArchiveOrder(int $attemptId): array
+    {
+        [$account,$attempt,$row,$fields]=EdmArchiveOrderLoad::transport($attemptId);
+        $r=$this->read($account->username,$account->password,function($session)use($account,$attempt,$row,$fields){
+            $current=\App\Models\EdmSetting::query()->find(1);
+            $order=\App\Models\Order::query()->findOrFail($row->order_id);
+            if (!EdmArchiveOrderLoad::ready($current)||$current->revision!==$account->revision
+                ||!EdmArchiveOrderMetadata::verified($order,$current)
+                ||$row->issue_date!==now('Europe/Istanbul')->toDateString()
+                ||!InvoiceDispatch::eligible()->whereKey($order->id)->exists())
+                throw new EdmLookupFailure('ARCHIVE_ORDER_CHANGED');
+            $reply=$this->call('LoadInvoice',$session,$fields);
+            try {return EdmNumberedDraftAck::parse($reply,$attempt->uuid,$row->series,(int)substr($row->issue_date,0,4));}
+            catch(\DomainException $e){throw new EdmLookupFailure($e->getMessage());}
+        });
+        $ack=$r['status']==='ok'&&($r['data']['draft_acknowledged']??false)===true;
+        $journal=new EdmSubmissionJournal;
+        $journal->recordLoadObservation($attempt->id,$account->revision,$ack,$ack?$r['data']['allocated_invoice_id']:null);
+        \Illuminate\Support\Facades\DB::table('edm_archive_order_loads')->where('id',$row->id)
+            ->where('account_revision',$account->revision)->where('state','transport_started')->update([
+                'state'=>$ack?'draft_acknowledged':'unconfirmed','diagnostic'=>$this->safeDiagnostic($r['diagnostic']??null),'updated_at'=>now(),
+            ]);
+        try {$journal->reconcile($attempt->id,$this);}catch(Throwable){}
+        return ['load_status'=>$ack?'draft_acknowledged':'unconfirmed','diagnostic'=>$this->safeDiagnostic($r['diagnostic']??null),
+            'attempt_id'=>$attempt->id,'fiscal_success_confirmed'=>false];
+    }
+
     public function loadQueuedOrderDraft(object $request): array
     {
         $account=\App\Models\EdmSetting::query()->find(1);
@@ -683,7 +711,7 @@ final class EdmTestClient
     public function sendReservedOrderDraft(\App\Models\EdmSubmissionAttempt $attempt,\App\Models\EdmSetting $account): array
     {
         [$current,$row]=EdmOrderDocuments::context($attempt->id);
-        if ($current->revision!==$account->revision||$row->observed_invoice_number!==$attempt->observed_invoice_number||
+        if ($attempt->profile!==EdmSandboxSmokeFixture::PROFILE||$current->revision!==$account->revision||$row->observed_invoice_number!==$attempt->observed_invoice_number||
             !\Illuminate\Support\Facades\DB::table('edm_order_send_requests')->where('attempt_id',$attempt->id)
                 ->where('account_revision',$account->revision)->where('invoice_id',$attempt->observed_invoice_number)->where('state','outcome_unknown')->exists()) throw new \DomainException('SEND_NOT_RESERVED');
         $f=EdmSandboxSmokeFixture::class;
@@ -781,7 +809,7 @@ final class EdmTestClient
                 $invoice->setAttribute('ID',$value['ID']);
                 $invoiceHeader=$invoice->appendChild($doc->createElement('HEADER'));
                 foreach ($value['HEADER'] as $name=>$text) {
-                    if ($name==='INTERNETSALESDETAILS' && is_array($text) && $value['UUID']===EdmArchiveSmokeFixture::UUID) {
+                    if ($name==='INTERNETSALESDETAILS' && is_array($text) && ($value['HEADER']['EARCHIVE']??null)==='true') {
                         $this->appendArchiveDetails($doc,$invoiceHeader,$name,$text);
                     } else $this->append($doc,$invoiceHeader,$name,$text);
                 }
