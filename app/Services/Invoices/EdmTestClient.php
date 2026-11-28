@@ -429,6 +429,15 @@ final class EdmTestClient
             if ($existing->account_revision!==$account->revision) throw new \DomainException('ARCHIVE_ACCOUNT_CHANGED');
             return $this->secondTrialSummary($existing,true);
         }
+        // The original 11062 reservation is immutable. Only a separate fixed
+        // namespace-corrected experiment is allowed after a fresh read-only check.
+        $legacy=$db::table('edm_sandbox_trials')->where('uuid',$f::LEGACY_UUID)->first();
+        if (!$legacy||$legacy->account_revision!==$account->revision||$legacy->load_status!=='unconfirmed'
+            ||$legacy->diagnostic!=='Lookup: EDM_11062'||$legacy->allocated_invoice_id!==null)
+            throw new \DomainException('ARCHIVE_LEGACY_UNVERIFIED');
+        $oldStatus=$this->invoiceStatus($account->username,$account->password,$f::LEGACY_UUID,'EARSIVFATURA');
+        if (!$current()||($oldStatus['diagnostic']??null)!=='Lookup: EDM_11017')
+            throw new \DomainException('ARCHIVE_LEGACY_STATUS_UNVERIFIED');
         $company=$this->company($account->username,$account->password,EdmSandboxSmokeFixture::IDENTIFIER);
         $readiness=EdmArchiveSeriesReadiness::inspect($company,(int)substr($date,0,4));
         if ($series==='AUTO') $series=$readiness['series'][0]??'';
@@ -833,10 +842,16 @@ final class EdmTestClient
 
     private function appendArchiveDetails(DOMDocument $doc,DOMElement $parent,string $name,array $fields): void
     {
-        $node=$parent->appendChild($doc->createElement($name));
+        // WSDL: wrapper unqualified; every nested internet-sale element
+        // is qualified in the service namespace, including carrier identity.
+        $node=$parent->appendChild($name==='INTERNETSALESDETAILS'
+            ?$doc->createElement($name):$doc->createElementNS(self::SERVICE,'edm:'.$name));
         foreach ($fields as $key=>$value) {
             if (is_array($value)) $this->appendArchiveDetails($doc,$node,$key,$value);
-            else $this->append($doc,$node,$key,(string)$value);
+            else {
+                $child=$node->appendChild($doc->createElementNS(self::SERVICE,'edm:'.$key));
+                $child->appendChild($doc->createTextNode((string)$value));
+            }
         }
     }
 

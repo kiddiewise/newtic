@@ -7,7 +7,8 @@ use DomainException;
 /** Fixed, isolated synthetic archive experiment, never uses customer orders. */
 final class EdmArchiveSmokeFixture
 {
-    public const UUID='9d21aafb-34e8-43b0-a11c-6f9bf16cd260';
+    public const LEGACY_UUID='9d21aafb-34e8-43b0-a11c-6f9bf16cd260';
+    public const UUID='2e8138b4-72fb-4c89-9de2-04a9ac5b8c64';
     public const EMAIL='newtic-archive-test@example.invalid';
     public const CONFIRM='LOAD-ONE-SYNTHETIC-ARCHIVE-DRAFT';
 
@@ -29,6 +30,11 @@ final class EdmArchiveSmokeFixture
         $details=$candidate['header']['INTERNETSALESDETAILS'];
         // WCF serializes the *Specified companion locally; it is not a SOAP element.
         unset($details['odemeTarihiSpecified']);
+        // Actual test WSDL declares xs:date (not xs:dateTime) and lowercase vkn.
+        $details['odemeTarihi']=$date;
+        $details['gonderiBilgileri']['gonderimTarihi']=$date;
+        $carrier=$details['gonderiBilgileri']['gonderiTasiyan']['tuzelKisi'];
+        $details['gonderiBilgileri']['gonderiTasiyan']['tuzelKisi']=['vkn'=>$carrier['VKN'],'unvan'=>$carrier['unvan']];
         $fields=['INVOICE'=>['UUID'=>self::UUID,'ID'=>UblSaleCandidate::EDM_SERIAL_SENTINEL,'HEADER'=>[
             'SENDER'=>EdmSandboxSmokeFixture::IDENTIFIER,'RECEIVER'=>'11111111111',
             'FROM'=>EdmSandboxSmokeFixture::GB,'TO'=>self::EMAIL,
