@@ -190,12 +190,32 @@
   @endif
 </section>
 @endif
+@if($archiveFinal ?? null)
+<section class="admin-panel">
+  <div class="admin-panel-title"><h2>NEWTIC e-Arşiv nihai test takibi</h2></div>
+  <p>Yalnızca sentetik test belgesi. Gönderim isteğinin kabulü, imza öğesinin varlığı ve mali onay ayrı kontrollerdir. Bu ekran yeniden göndermez.</p>
+  <div class="admin-detail-line"><span>Fatura numarası</span><strong>{{ $archiveFinal->invoice_id }}</strong></div>
+  <div class="admin-detail-line"><span>Gönderim isteği</span><strong>{{ ['transport_started'=>'Sonuç belirsiz','accepted_for_processing'=>'İşleme alındı','unconfirmed'=>'Doğrulanamadı'][$archiveFinal->send_state] ?? 'Bilinmiyor' }}</strong></div>
+  <div class="admin-detail-line"><span>EDM durumu</span><strong>{{ $archiveFinal->portal_state ?? 'Doğrulanamadı' }}</strong></div>
+  <div class="admin-detail-line"><span>İmza öğesi</span><strong>{{ $archiveFinal->signature_present ? 'Mevcut (kriptografik doğrulama yapılmadı)' : 'Doğrulanmadı' }}</strong></div>
+  @if($archiveFinal->archive_flag_conflict)<p role="alert">EDM e-Arşiv tür işareti XML ile çelişiyor. Mali başarı doğrulanmış değildir.</p>@endif
+  @foreach(['diagnostic'=>'Gönderim','status_diagnostic'=>'Durum','xml_diagnostic'=>'XML','pdf_diagnostic'=>'PDF'] as $key=>$label)
+    @if($archiveFinal->$key)<div class="admin-detail-line"><span>{{ $label }} teknik sonucu</span><strong>{{ $archiveFinal->$key }}</strong></div>@endif
+  @endforeach
+  @if($archiveFinal->portal_state==='send_succeeded' && $archiveFinal->signature_present && $archiveFinal->final_xml_sha256 && $archiveFinal->final_pdf_sha256)
+    @foreach(['pdf','xml'] as $format)
+      <a class="admin-secondary" href="{{ route('admin.edm.archive.final.download',['format'=>$format]) }}">Nihai test {{ strtoupper($format) }} indir</a>
+    @endforeach
+  @endif
+  <form method="POST" action="{{ route('admin.edm.archive.final.refresh') }}">@csrf<button class="admin-secondary" type="submit">Nihai test sonucunu sorgula</button></form>
+</section>
+@endif
 @if(!empty($sandboxTrials) && count($sandboxTrials))
 <section class="admin-panel">
   <div class="admin-panel-title"><h2>EDM kontrollü test kayıtları</h2></div>
   <p>Yalnızca test hesabı. Taslak onayı, imza veya GİB gönderim başarısı değildir. Tekrar yükleme yapılamaz.</p>
   @foreach($sandboxTrials as $trial)
-    @if($trial->uuid===$archiveUuid && $trial->load_status==='draft_acknowledged')
+    @if($trial->uuid===$archiveUuid && $trial->load_status==='draft_acknowledged' && !$archiveFinal)
       <form method="POST" action="{{ route('admin.edm.archive.refresh') }}" class="admin-form">@csrf<button class="admin-secondary" type="submit">e-Arşiv test PDF / XML ve durumunu sorgula</button></form>
     @endif
     <div class="admin-detail-line" style="overflow-wrap:anywhere"><span>ETTN</span><strong>{{ $trial->uuid }}</strong></div>
