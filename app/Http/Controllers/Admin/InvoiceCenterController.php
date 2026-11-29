@@ -18,11 +18,13 @@ final class InvoiceCenterController extends Controller
 {
     public function index(Request $request): Response
     {
+        $orderId=$request->integer('order');
         $filter=$request->query('state','all');
         if (!is_string($filter) || !in_array($filter,['all','local','uncertain','observed'],true)) $filter='all';
         $query=DB::table('invoice_preparations as p')
             ->join('orders as o','o.id','=','p.order_id')
-            ->leftJoin('edm_submission_attempts as a','a.invoice_preparation_id','=','p.id');
+            ->leftJoin('edm_submission_attempts as a','a.invoice_preparation_id','=','p.id')
+            ->when($orderId>0,fn($q)=>$q->where('p.order_id',$orderId));
         $counts=[
             'all'=>(clone $query)->count(),
             'local'=>(clone $query)->whereNull('a.id')->count(),
@@ -41,13 +43,13 @@ final class InvoiceCenterController extends Controller
             'a.profile','a.last_load_result','a.last_lookup_state','a.last_portal_state','a.last_portal_token',
             'a.last_gib_code','a.observed_invoice_number','a.last_lookup_at')
             ->selectRaw('CASE WHEN a.account_revision = ? AND o.is_test = ? THEN 1 ELSE 0 END AS can_reconcile',[$revision,true])
-            ->orderByDesc('p.id')->paginate(20)->appends(['state'=>$filter]);
-        $pending=\App\Services\Invoices\InvoiceDispatch::pending()->select('id','order_number','status','total_cents','shipping_cents','currency')
+            ->orderByDesc('p.id')->paginate(20)->withQueryString();
+        $pending=\App\Services\Invoices\InvoiceDispatch::pending()->when($orderId>0,fn($q)=>$q->where('orders.id',$orderId))->select('id','order_number','status','total_cents','shipping_cents','currency')
             ->withCount(['items as missing_vat_count'=>fn($q)=>$q->whereNull('vat_rate')])
             ->with(['items'=>fn($q)=>$q->whereNull('vat_rate')->select('id','order_id','product_id','product_name','vat_rate'),'items.product:id,vat_rate'])
-            ->latest('id')->paginate(20,['*'],'waiting_page');
+            ->latest('id')->paginate(20,['*'],'waiting_page')->withQueryString();
         $dispatches=DB::table('invoice_dispatch_requests as q')->join('orders as o','o.id','=','q.order_id')
-            ->select('q.id','q.order_id','q.state','q.diagnostic','o.order_number')->latest('q.id')->limit(30)->get();
+            ->when($orderId>0,fn($q)=>$q->where('q.order_id',$orderId))->select('q.id','q.order_id','q.state','q.diagnostic','o.order_number')->latest('q.id')->limit(30)->get();
         $auto=(bool)$account?->auto_invoice; $shippingVat=$account?->shipping_vat_rate;
         $archiveMetadata=DB::table('edm_archive_order_metadata')->whereIn('order_id',$pending->getCollection()->pluck('id'))->select('order_id','series','confirmed_at','buyer_classification')->get()->keyBy('order_id');
         $typeDecisions=[];
@@ -70,7 +72,7 @@ final class InvoiceCenterController extends Controller
         $archiveAutoFinal=DB::table('edm_archive_automation_settings')->where('id',1)->where('account_revision',$revision)->value('final_enabled');
         $archiveAutoIdentified=DB::table('edm_archive_automation_settings')->where('id',1)->where('account_revision',$revision)->value('identified_enabled');
         $archiveAutoRequests=DB::table('edm_archive_automation_requests as r')->join('orders as o','o.id','=','r.order_id')
-            ->where('r.account_revision',$revision)->select('o.order_number','r.state','r.diagnostic','r.final_state','r.final_diagnostic')->latest('r.id')->limit(20)->get();
+            ->where('r.account_revision',$revision)->when($orderId>0,fn($q)=>$q->where('r.order_id',$orderId))->select('o.order_number','r.state','r.diagnostic','r.final_state','r.final_diagnostic')->latest('r.id')->limit(20)->get();
         $merchantProfile=\App\Services\Invoices\EdmMerchantProfile::current($account);
         $merchantScope=\App\Services\Invoices\EdmMerchantProfile::scope($account);
         $canQueue=$merchantScope&&$revision!==null;

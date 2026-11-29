@@ -56,7 +56,7 @@
 </section>
 <section class="admin-panel" style="margin-top:16px">
   <div class="admin-panel-title"><h2>Fatura kesilmesi bekleyen siparişler ({{ $pending->total() }})</h2></div>
-  <form method="POST" id="invoice-bulk" action="{{ route('admin.invoices.create') }}">@csrf</form>
+  <form method="POST" id="invoice-bulk" action="{{ route('admin.invoices.create') }}" data-order-progress="Fatura oluşturma isteği gönderiliyor">@csrf</form>
   <div class="admin-form">
     <label>Kargo KDV oranı (gerekirse)<select name="shipping_rate" form="invoice-bulk"><option value="">Kayıtlı oranı kullan</option>@foreach([1,10,20] as $rate)<option value="{{ $rate }}">%{{ $rate }}</option>@endforeach</select></label>
     <label>Eksik ürün KDV oranı (eski siparişler)<select name="missing_product_rate" form="invoice-bulk"><option value="">Yalnızca kayıtlı ürün oranlarını kullan</option>@foreach([1,10,20] as $rate)<option value="{{ $rate }}">%{{ $rate }}</option>@endforeach</select></label>
@@ -101,7 +101,7 @@
           </details>
           @if($archiveLoadReady && in_array($archiveMetadata[$order->id]->buyer_classification,['archive_test_anonymous','archive_candidate'],true))
             <details><summary>EDM e-Arşiv test taslağı oluştur</summary>
-              <form method="POST" action="{{ route('admin.invoices.archive-load',['order'=>$order->id]) }}" class="admin-form">@csrf
+              <form method="POST" action="{{ route('admin.invoices.archive-load',['order'=>$order->id]) }}" data-order-progress="Fatura taslağı oluşturuluyor" class="admin-form">@csrf
                 <p>Sadece doğrulanmış sentetik sipariş için tek seferlik test taslağı. Kimlikli alıcıda kayıtlı test VKN/TCKN kullanılır. Gönderici kimliği EDM test hesabından, alıcı e-postası teslim edilemeyen test adresinden alınır. Nihai gönderim yapılmaz.</p>
                 <label>Test göndericisi adresi<input name="address" maxlength="1000" required></label>
                 <label>İlçe<input name="district" maxlength="255" required></label>
@@ -142,7 +142,7 @@
           </form>
         </details>
       @endif
-      <form method="POST" action="{{ route('admin.invoices.create') }}" class="admin-form">@csrf
+      <form method="POST" action="{{ route('admin.invoices.create') }}" data-order-progress="Fatura oluşturma isteği gönderiliyor" class="admin-form">@csrf
         <input type="hidden" name="orders[]" value="{{ $order->id }}">
         @if($order->shipping_cents>0)
           <label>Kargo KDV<select name="shipping_rate" @required($shippingVat===null)><option value="">Oran seçin</option>@foreach([1,10,20] as $rate)<option value="{{ $rate }}" @selected((int)$shippingVat===$rate)>%{{ $rate }}</option>@endforeach</select></label>

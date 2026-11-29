@@ -16,7 +16,7 @@ final class OrderDocumentController extends Controller
 
         $data = $documents->render($order, $mode);
         $filename = 'NEWTIC-'.preg_replace('/[^A-Za-z0-9_-]/', '-', $order->order_number)
-            .'-'.($mode === 'proforma' ? 'Promofatura' : 'Hazirlama-Formu').'.pdf';
+            .'-Siparis-Hazirlama-Fisi.pdf';
         $disposition = $request->query('preview') === '1' ? 'inline' : 'attachment';
 
         return response($data, 200, [

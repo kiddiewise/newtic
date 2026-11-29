@@ -52,7 +52,7 @@
           @csrf
           <button class="admin-secondary" type="submit"><x-admin-icon name="refresh-cw"/> Kargo durumunu yenile</button>
         </form>
-        <a class="admin-primary" href="{{ route('admin.shipping-shipments.label', $order) }}"><x-admin-icon name="package"/> Barkod PDF indir</a>
+        <a class="admin-primary" href="{{ route('admin.shipping-shipments.label', $order) }}" data-order-pdf="Kargo barkodu hazırlanıyor" data-order-preview><x-admin-icon name="package"/> Barkodu görüntüle</a>
       </div>
       <p class="admin-description">Bu, simülasyon taşıyıcısı üzerinden oluşturulmuş bir denetim kaydıdır. Barkod üretildi diye sipariş gerçek kargo firmasına teslim edilmiş sayılmaz.</p>
       <p class="admin-description">Kargo firmasının gönderi durumu NEWTIC sipariş aşamasını yönetir. Yanlış aşamayı düzeltmek için Dummy Kargo panelinden değiştirip durumu yenile. İptal veya hata durumlarında webhook gönderilmeyebilir.</p>
@@ -67,7 +67,7 @@
   @else
     <p class="ship-info">Yalnızca simülasyon taşıyıcısı üzerinden barkod üretilir. DHL ve diğer gerçek kargo firmaları henüz aktif değildir.</p>
     @if($shippingCarriers->where('is_dummy', true)->isNotEmpty() && $shippingWarehouses->isNotEmpty())
-      <form class="admin-form ship-order-form" action="{{ route('admin.shipping-shipments.create', $order) }}" method="POST"
+      <form class="admin-form ship-order-form" data-order-progress="Kargo barkodu oluşturuluyor" action="{{ route('admin.shipping-shipments.create', $order) }}" method="POST"
         onsubmit="return confirm('Bu tahsilatsız kayıt için simülasyon taşıyıcısı barkodu oluşturulsun mu? İşlem tekrar gönderilemez.')">
         @csrf
         <label>Kargo firması
