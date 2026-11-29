@@ -29,16 +29,20 @@
         && $quickLive->website === $quickLiveAccount->website && $quickLive->portal_state === 'send_succeeded'
         && in_array($quickLive->send_state,['accepted_for_processing','confirmed_via_readback'],true)
         && $quickLive->final_pdf_sha256 && $quickLive->final_xml_sha256;
-    $quickTestDocument = $order->is_test && \Illuminate\Support\Facades\DB::table('invoice_preparations as p')
+    $quickTestAccount = $order->is_test ? \App\Models\EdmSetting::query()->find(1) : null;
+    $quickTestRevision = $quickTestAccount?->configured() && $quickTestAccount->probe_status==='ok' ? $quickTestAccount->revision : null;
+    $quickTestRecord = $order->is_test && \Illuminate\Support\Facades\DB::table('invoice_preparations as p')
+        ->join('edm_submission_attempts as a','a.invoice_preparation_id','=','p.id')->where('p.order_id',$order->id)->exists();
+    $quickTestDocument = $quickTestRevision && \Illuminate\Support\Facades\DB::table('invoice_preparations as p')
         ->join('edm_submission_attempts as a','a.invoice_preparation_id','=','p.id')
         ->join('edm_order_documents as d','d.attempt_id','=','a.id')
         ->where('p.order_id',$order->id)->where('a.state','provider_record_found')->where('d.format','pdf')
-        ->whereColumn('d.account_revision','a.account_revision')->exists();
-    $quickInvoiceRecord = $order->is_test ? ($invoiceRequest || $quickTestDocument) : $quickLive;
+        ->where('a.account_revision',$quickTestRevision)->whereColumn('d.account_revision','a.account_revision')->exists();
+    $quickInvoiceRecord = $order->is_test ? ($invoiceRequest || $quickTestRecord) : $quickLive;
     $quickInvoiceLabel = ($quickLiveFinal || $quickTestDocument) ? 'Fatura görüntüle' : ($quickInvoiceRecord ? 'Fatura durumu' : 'Fatura oluştur');
     $quickInvoiceUrl = $order->is_test
         ? route('admin.invoices.index',['order'=>$order->id])
-        : route('admin.edm.live',['order'=>$order->id]);
+        : route('admin.edm.live',['order'=>$order->id]).'#edm-live-order-actions';
     $processCancelled = $order->status === 'cancelled';
     $processCurrent = match($order->status) {'pending_payment'=>1,'preparing'=>2,'shipped','out_for_delivery'=>3,'completed'=>4,default=>null};
     $processStages = [
@@ -52,8 +56,8 @@
   @if(in_array($order->status,\App\Services\Invoices\InvoiceDispatch::STATUSES,true))
     <section class="admin-panel" id="order-invoice">
       <div class="admin-panel-title"><h2>Fatura işlemleri</h2></div>
-      @if($invoiceRequest)<p>Fatura oluşturma isteği mevcut. <a href="{{ route('admin.invoices.index') }}">Fatura yönetimini aç</a></p>
-      @elseif($paymentVerified && \App\Services\Invoices\InvoiceDispatch::staging())
+      @if($quickInvoiceRecord)<p>Fatura işlem kaydı mevcut. <a href="{{ $quickInvoiceUrl }}">Fatura yönetimini aç</a></p>
+      @elseif($order->is_test && $paymentVerified && \App\Services\Invoices\InvoiceDispatch::staging())
         <form method="POST" action="{{ route('admin.invoices.create') }}" class="admin-form" data-order-progress="Fatura oluşturma isteği gönderiliyor">@csrf
           <input type="hidden" name="orders[]" value="{{ $order->id }}">
           @if($order->shipping_cents>0)<label>Kargo KDV<select name="shipping_rate"><option value="">Kayıtlı oran</option>@foreach([1,10,20] as $rate)<option value="{{ $rate }}">%{{ $rate }}</option>@endforeach</select></label>@endif
@@ -64,7 +68,7 @@
           <button type="submit" class="admin-primary">Fatura oluştur</button>
         </form>
       @else
-        <a class="admin-secondary" href="{{ route('admin.invoices.index') }}">Fatura yönetimini aç</a>
+        <a class="admin-secondary" href="{{ $quickInvoiceUrl }}">Fatura yönetimini aç</a>
       @endif
     </section>
   @endif
