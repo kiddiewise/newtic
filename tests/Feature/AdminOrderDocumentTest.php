@@ -68,7 +68,7 @@ final class AdminOrderDocumentTest extends TestCase
         return $admin;
     }
 
-    public function test_proforma_is_real_a4_pdf_only_for_admin_and_has_safe_download_headers(): void
+    public function test_preparation_slip_is_real_a4_pdf_only_for_admin_and_has_safe_download_headers(): void
     {
         $order = $this->order(true);
         $uri = route('admin.orders.document', [$order, 'proforma']);
@@ -83,7 +83,7 @@ final class AdminOrderDocumentTest extends TestCase
         $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
 
         $this->assertStringContainsString('attachment;', $response->headers->get('Content-Disposition'));
-        $this->assertStringContainsString('Promofatura.pdf', $response->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('Siparis-Hazirlama-Fisi.pdf', $response->headers->get('Content-Disposition'));
         $this->assertStringStartsWith('%PDF-', $response->getContent());
         $this->assertGreaterThan(7000, strlen($response->getContent()));
         $this->assertStringContainsString('/Subtype /Image', $response->getContent(), 'QR image must be embedded in the PDF itself.');
@@ -96,7 +96,12 @@ final class AdminOrderDocumentTest extends TestCase
         $this->actingAs($this->admin());
         $detail = $this->get(route('admin.orders.show', $order))
             ->assertOk()
-            ->assertSee('Promofatura PDF')
+            ->assertSee('Sipariş Hazırlama Fişi')
+            ->assertDontSee('Promofatura PDF')
+            ->assertSee('newtic-order-quickbar', false)
+            ->assertSee('Kargo barkodu')
+            ->assertSee('Fatura oluştur')
+            ->assertSee('Hazırlama fişi')
             ->assertDontSee('Hazırlama Formu')
             ->assertSee('Önizle / Yazdır');
 
@@ -114,7 +119,7 @@ final class AdminOrderDocumentTest extends TestCase
         $this->assertStringContainsString('inline;', $preview->headers->get('Content-Disposition'));
 
         $packing = $this->get(route('admin.orders.document', [$order, 'packing']))->assertOk();
-        $this->assertStringContainsString('Hazirlama-Formu.pdf', $packing->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('Siparis-Hazirlama-Fisi.pdf', $packing->headers->get('Content-Disposition'));
         $this->assertStringStartsWith('%PDF-', $packing->getContent());
     }
 
@@ -126,7 +131,7 @@ final class AdminOrderDocumentTest extends TestCase
         $this->get('/admin/orders/999999999/documents/proforma')->assertNotFound();
     }
 
-    public function test_document_template_never_shows_prices_in_picking_mode_and_preserves_corporate_address(): void
+    public function test_document_template_never_shows_prices_in_picking_mode_and_preserves_delivery_address_without_tax_details(): void
     {
         $order = $this->order(true)->load('items');
         $params = [
@@ -139,8 +144,9 @@ final class AdminOrderDocumentTest extends TestCase
         ];
 
         $packing = view('admin.orders.document', $params + ['mode' => 'packing'])->render();
-        $this->assertStringContainsString('Deneme Ticaret Limited', $packing);
-        $this->assertStringContainsString('1234567890', $packing);
+        $this->assertStringContainsString('Ayşe Yılmaz', $packing);
+        $this->assertStringNotContainsString('1234567890', $packing);
+        $this->assertStringContainsString('SİPARİŞ HAZIRLAMA FİŞİ', $packing);
         $this->assertStringContainsString('Atatürk Mahallesi', $packing);
         $this->assertStringContainsString('Kırılabilir ürün', $packing);
         $this->assertStringContainsString('0.25', $packing);
@@ -150,10 +156,12 @@ final class AdminOrderDocumentTest extends TestCase
 
         $proforma = view('admin.orders.document', $params + ['mode' => 'proforma'])->render();
         $this->assertStringContainsString('1.029,00', $proforma);
-        $this->assertStringContainsString('PROMOFATURA', $proforma);
-        $this->assertStringContainsString('MALİ BELGE DEĞİLDİR', $proforma);
+        $this->assertStringContainsString('SİPARİŞ HAZIRLAMA FİŞİ', $proforma);
+        $this->assertStringNotContainsString('PROMOFATURA', $proforma);
+        $this->assertStringNotContainsString('1234567890', $proforma);
+        $this->assertStringContainsString('mali belge niteliği taşımaz', $proforma);
         $this->assertStringContainsString('MÜŞTERİ BİLGİLERİ', $proforma);
-        $this->assertStringContainsString('TESLİMAT VE FATURA ADRESİ', $proforma);
+        $this->assertStringContainsString('TESLİMAT ADRESİ', $proforma);
         $this->assertStringContainsString('SİPARİŞ KALEMLERİ', $proforma);
         $this->assertStringContainsString('HAZIRLIK KONTROLÜ', $proforma);
         $this->assertStringContainsString('margin: 16mm 16mm 36mm', $proforma);
