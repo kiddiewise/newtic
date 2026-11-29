@@ -15,15 +15,18 @@ use DomainException;
 
 final class EdmLiveController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         $a=EdmLiveAccount::query()->find(1);
+        $orderId=$request->integer('order');
         $orders=InvoiceDispatch::eligible()->where('is_test',false)
+            ->when($orderId>0,fn($q)=>$q->where('orders.id',$orderId))
             ->whereNotExists(fn($q)=>$q->selectRaw('1')->from('edm_live_invoices as i')->whereColumn('i.order_id','orders.id'))
-            ->latest('id')->paginate(20,['id','order_number','status','total_cents','currency','invoice_type'],'orders');
+            ->latest('id')->paginate(20,['id','order_number','status','total_cents','currency','invoice_type'],'orders')->withQueryString();
         $invoices=DB::table('edm_live_invoices as i')->join('orders as o','o.id','=','i.order_id')
             ->select('i.id','i.profile','i.invoice_number','i.load_state','i.send_state','i.portal_state','i.diagnostic','i.final_xml_sha256','i.final_pdf_sha256','o.order_number')
-            ->latest('i.id')->paginate(20,['*'],'invoices');
+            ->when($orderId>0,fn($q)=>$q->where('i.order_id',$orderId))
+            ->latest('i.id')->paginate(20,['*'],'invoices')->withQueryString();
         return response()->view('admin.edm-live',['configured'=>$a!==null,'active'=>$a?->active??false,'endpoint'=>$a?->endpoint,
             'merchantTitle'=>$a?->profile['title']??null,'orders'=>$orders,'invoices'=>$invoices,
             'checkoutTest'=>(bool)config('newtic.checkout_test_mode',true)])->header('Cache-Control','private, no-store, max-age=0');
