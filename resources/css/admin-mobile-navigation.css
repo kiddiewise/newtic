@@ -81,27 +81,42 @@
 @keyframes admin-more-card{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.admin-app-active .admin-mobile-nav-slider,.admin-app-active .admin-mobile-nav-item,.admin-app-active .admin-mobile-nav-icon{transition:none!important}.admin-app-active .admin-mobile-more[open] .admin-mobile-more-link{animation:none!important}}
 
-/* Order-specific actions sit immediately above the normal mobile navigation. */
+/* A compact contextual action tray, visually separate from global navigation. */
 .newtic-order-quickbar{display:none}
 @media(max-width:900px){
+  .admin-app-active:has(.newtic-order-quickbar){--newtic-quickbar-height:60px}
+  .admin-app-active:has(.newtic-order-quickbar) .admin-workspace{
+    padding-bottom:calc(var(--admin-mobile-nav-height,76px) + var(--newtic-quickbar-height) + env(safe-area-inset-bottom,0px));
+  }
   .admin-app-active .newtic-order-quickbar{
     position:fixed;inset:auto 0 calc(var(--admin-mobile-nav-height,76px) + env(safe-area-inset-bottom,0px));z-index:64;
-    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));min-height:50px;
-    padding:3px max(5px,env(safe-area-inset-right,0px)) 3px max(5px,env(safe-area-inset-left,0px));
-    border-top:1px solid #dce4eb;background:#f8fafc;color:#092037;box-shadow:0 -4px 16px rgb(9 32 55 / 6%);
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;
+    height:var(--newtic-quickbar-height,60px);box-sizing:border-box;
+    padding:5px max(10px,env(safe-area-inset-right,0px)) 5px max(10px,env(safe-area-inset-left,0px));
+    border-top:1px solid #e6ebef;border-radius:15px 15px 0 0;background:#fff;color:#092037;
+    box-shadow:0 -6px 22px rgb(9 32 55 / 7%);
   }
-  .admin-app-active .newtic-order-quickbar a{
-    display:flex;align-items:center;justify-content:center;gap:5px;min-height:44px;padding:4px;
-    color:inherit;text-decoration:none;text-align:center;font-size:11px;font-weight:700;line-height:1.25;overflow-wrap:anywhere;
+  .admin-app-active .newtic-order-quickbar .newtic-quick-action{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;min-height:44px;
+    box-sizing:border-box;padding:3px 2px;border:1px solid #edf1f5;border-radius:9px;background:#f6f8fa;
+    color:#273e53;text-decoration:none;text-align:center;transition:background .18s ease,transform .18s ease;
   }
-  .admin-app-active .newtic-order-quickbar a+a{border-left:1px solid #dce4eb}
-  .admin-app-active .newtic-order-quickbar a .admin-icon{width:17px;height:17px;flex:none}
-  .admin-app-active .newtic-order-quickbar a:active{background:#e8edf3}
-  .admin-app-active .newtic-order-quickbar a:focus-visible{outline:2px solid #315e85;outline-offset:-2px}
+  .newtic-quick-icon{position:relative;display:grid;place-items:center;width:20px;height:20px;flex:none;color:#315e85}
+  .admin-app-active .newtic-order-quickbar .newtic-quick-icon .admin-icon{width:19px;height:19px;stroke-width:1.7}
+  .newtic-quick-label{font:600 10.5px/1.2 "Plus Jakarta Sans",Montserrat,sans-serif;max-width:100%;overflow-wrap:normal}
+  .admin-app-active .newtic-order-quickbar .is-ready{background:#f0f8f4;border-color:#e1eee6;color:#196849}
+  .newtic-quick-action.is-ready .newtic-quick-icon{color:#196849}
+  .newtic-quick-icon i{position:absolute;right:-4px;top:-1px;width:7px;height:7px;border:1.5px solid #f0f8f4;border-radius:50%;background:#20845e;box-sizing:content-box}
+  .admin-app-active .newtic-order-quickbar .newtic-quick-action:active{background:#e8edf3;transform:scale(.97)}
+  .admin-app-active .newtic-order-quickbar .newtic-quick-action:focus-visible{outline:2px solid #315e85;outline-offset:1px}
   .admin-app-active.admin-sidebar-open .newtic-order-quickbar{visibility:hidden;pointer-events:none}
-  .admin-app-active .newtic-order-detail{padding-bottom:56px}
-  .newtic-order-detail #order-invoice,.newtic-order-detail #order-shipping{scroll-margin-top:90px;scroll-margin-bottom:145px}
+  .newtic-order-detail #order-invoice,.newtic-order-detail #order-shipping{scroll-margin-top:150px;scroll-margin-bottom:160px}
 }
+@media(max-width:350px){
+  .admin-app-active .newtic-order-quickbar{gap:4px;padding-inline:6px}
+  .newtic-quick-label{font-size:10px}
+}
+@media(prefers-reduced-motion:reduce){.admin-app-active .newtic-order-quickbar .newtic-quick-action{transition:none}}
 .newtic-operation-progress{
   position:fixed;z-index:120;top:18px;left:50%;transform:translateX(-50%);width:min(390px,calc(100% - 28px));
   padding:15px 17px;background:#fff;color:#172b40;border:1px solid #dce4eb;border-radius:14px;
