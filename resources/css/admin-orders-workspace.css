@@ -159,3 +159,18 @@
  .newtic-process-step.is-current .newtic-process-label{color:#315e85;font-weight:600}
  .newtic-process-step.is-done .newtic-process-label{color:#187b61}
 }
+
+/* Invoice status is a compact secondary action, not a competing hero card. */
+.admin-app-active .newtic-order-detail .newtic-order-invoice-panel .admin-editor-heading{margin-bottom:10px}
+.newtic-invoice-record{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:9px 10px;border-radius:8px;background:#f6f8fa;color:#273e53;text-decoration:none}
+.newtic-invoice-record span{display:grid;gap:3px;min-width:0}
+.newtic-invoice-record strong{font:600 12px/1.3 "Plus Jakarta Sans",sans-serif}
+.newtic-invoice-record small{font:400 10px/1.4 Montserrat,sans-serif;color:#64748b}
+.newtic-invoice-record .admin-icon{width:17px;height:17px;flex:none;color:#315e85}
+.newtic-invoice-record:active{background:#e8edf3}
+@media(max-width:900px){
+  .newtic-detail-heading-row{align-items:flex-start}
+  .newtic-detail-heading h1{font-size:clamp(16px,4.5vw,19px);line-height:1.3;letter-spacing:-.25px}
+  .newtic-detail-documents summary{min-height:38px;font:500 12px/1.2 "Plus Jakarta Sans",sans-serif}
+  .newtic-detail-heading{margin-bottom:12px}
+}
