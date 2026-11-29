@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<title>{{ $order->order_number }} | {{ $mode === 'proforma' ? 'Promofatura' : 'Sipariş Hazırlama Formu' }}</title>
+<title>{{ $order->order_number }} | Sipariş Hazırlama Fişi</title>
 <style>
 @page { size: A4 portrait; margin: 16mm 16mm 36mm; }
 * { box-sizing: border-box; }
@@ -17,7 +17,7 @@ table { border-spacing: 0; border-collapse: collapse; width: 100%; table-layout:
 .brand-fallback { font-size: 20px; font-weight: bold; letter-spacing: -.5px; }
 .header-right { text-align: right; width: 56%; padding-left: 7px; }
 .eyebrow { font-size: 7px; letter-spacing: .5px; font-weight: bold; color: #65798a; text-transform: uppercase; }
-.document-title { font-size: 18px; letter-spacing: -.35px; font-weight: bold; margin-top: 3px; }
+.document-title { font-size: 15px; letter-spacing: -.35px; font-weight: bold; margin-top: 3px; }
 .subline { font-size: 8px; color: #697b89; margin-top: 2px; }
 .meta { margin: 16px 0 13px; border: 1px solid #dbe3ea; background: #f7f9fb; }
 .meta td { width: 25%; padding: 9px 10px 8px; border-right: 1px solid #dbe3ea; vertical-align: top; }
@@ -92,8 +92,8 @@ table { border-spacing: 0; border-collapse: collapse; width: 100%; table-layout:
       </td>
       <td class="header-right">
         <div class="eyebrow">{{ $shopName }} · OPERASYON</div>
-        <h1 class="document-title">{{ $mode === 'proforma' ? 'PROMOFATURA' : 'SİPARİŞ HAZIRLAMA' }}</h1>
-        <p class="subline">{{ $mode === 'proforma' ? 'Sipariş özeti / hazırlama nüshası' : 'Ürün toplama ve paketleme kontrol formu' }}</p>
+        <h1 class="document-title">SİPARİŞ HAZIRLAMA FİŞİ</h1>
+        <p class="subline">Ürün toplama ve paketleme kontrolü</p>
       </td>
     </tr>
   </table>
@@ -126,17 +126,8 @@ table { border-spacing: 0; border-collapse: collapse; width: 100%; table-layout:
       </td>
       <td>
         <div class="detail-box">
-          <h2 class="section-head">TESLİMAT VE FATURA ADRESİ</h2>
-          <p class="subtle">Fatura için siparişte kayıtlı teslimat adresi kullanılır.</p>
-          @if($order->invoice_type === 'corporate' && $order->company_title)
-            <p class="name">{{ $order->company_title }}</p>
-            @if($order->tax_office || $order->tax_number)
-              <p class="line"><b>Vergi:</b> {{ $order->tax_office }} {{ $order->tax_number ? '· '.$order->tax_number : '' }}</p>
-            @endif
-          @else
-            <p class="name">{{ $order->customer_name }}</p>
-            <p class="line"><b>Fatura türü:</b> Bireysel</p>
-          @endif
+          <h2 class="section-head">TESLİMAT ADRESİ</h2>
+          <p class="name">{{ $order->customer_name }}</p>
           <p class="line">{{ $order->street_address }}</p>
           <p class="line">{{ $order->district }} / {{ $order->city }}</p>
         </div>
@@ -218,9 +209,7 @@ table { border-spacing: 0; border-collapse: collapse; width: 100%; table-layout:
     <div class="footer-main">
       <p>Belge yalnızca mağaza içi sipariş hazırlama ve operasyon amacıyla düzenlenmiştir.</p>
       <p class="fineprint">
-        {{ $mode === 'proforma'
-            ? 'PROMOFATURA / TİCARİ BİLGİLENDİRME. E-FATURA, E-ARŞİV FATURA VEYA MALİ BELGE DEĞİLDİR.'
-            : 'SİPARİŞ HAZIRLAMA FORMU. FİYAT VE TAHSİLAT BELGESİ DEĞİLDİR.' }}
+        Bu belge mali belge niteliği taşımaz; yalnızca mağaza içi kullanım içindir.
       </p>
       <p class="fineprint">QR kodu okutarak ilgili siparişin yönetici sayfasını açabilirsin. Yetkili yönetici girişi gereklidir.</p>
     </div>
