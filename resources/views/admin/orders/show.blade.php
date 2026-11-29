@@ -11,7 +11,7 @@
         <div>
           <a href="{{ route('admin.invoices.index') }}"><x-admin-icon name="external-link"/> Fatura yönetimi</a>
           <a href="{{ route('admin.orders.invoice-preview', $order) }}"><x-admin-icon name="external-link"/> Fatura hesaplama ön izlemesi</a>
-          <a href="{{ route('admin.orders.document', [$order, 'proforma']) }}"><x-admin-icon name="download"/> Promofatura PDF</a>
+          <a href="{{ route('admin.orders.document', [$order, 'proforma']) }}" data-order-pdf="Hazırlama fişi hazırlanıyor"><x-admin-icon name="download"/> Sipariş Hazırlama Fişi</a>
           <a href="{{ route('admin.orders.document', [$order, 'proforma', 'preview' => 1]) }}" target="_blank" rel="noopener noreferrer"><x-admin-icon name="external-link"/> Önizle / Yazdır</a>
         </div>
       </details>
@@ -20,6 +20,25 @@
   @php
     $missingInvoiceVat = $order->items->filter(fn($item)=>$item->vat_rate===null);
     $invoiceRequest = \Illuminate\Support\Facades\DB::table('invoice_dispatch_requests')->where('order_id',$order->id)->first();
+    $quickShipment = $order->shippingShipment;
+    $quickBarcode = $quickShipment && $quickShipment->state === 'submitted' && $quickShipment->remote_id
+        && $quickShipment->carrier?->is_dummy && $shippingTestAllowed;
+    $quickLive = !$order->is_test ? \Illuminate\Support\Facades\DB::table('edm_live_invoices')->where('order_id',$order->id)->first() : null;
+    $quickLiveAccount = !$order->is_test ? \App\Models\EdmLiveAccount::query()->find(1) : null;
+    $quickLiveFinal = $quickLive && $quickLiveAccount && $quickLive->account_revision === $quickLiveAccount->revision
+        && $quickLive->website === $quickLiveAccount->website && $quickLive->portal_state === 'send_succeeded'
+        && in_array($quickLive->send_state,['accepted_for_processing','confirmed_via_readback'],true)
+        && $quickLive->final_pdf_sha256 && $quickLive->final_xml_sha256;
+    $quickTestDocument = $order->is_test && \Illuminate\Support\Facades\DB::table('invoice_preparations as p')
+        ->join('edm_submission_attempts as a','a.invoice_preparation_id','=','p.id')
+        ->join('edm_order_documents as d','d.attempt_id','=','a.id')
+        ->where('p.order_id',$order->id)->where('a.state','provider_record_found')->where('d.format','pdf')
+        ->whereColumn('d.account_revision','a.account_revision')->exists();
+    $quickInvoiceRecord = $order->is_test ? ($invoiceRequest || $quickTestDocument) : $quickLive;
+    $quickInvoiceLabel = ($quickLiveFinal || $quickTestDocument) ? 'Fatura görüntüle' : ($quickInvoiceRecord ? 'Fatura durumu' : 'Fatura oluştur');
+    $quickInvoiceUrl = $order->is_test
+        ? route('admin.invoices.index',['order'=>$order->id])
+        : route('admin.edm.live',['order'=>$order->id]);
     $processCancelled = $order->status === 'cancelled';
     $processCurrent = match($order->status) {'pending_payment'=>1,'preparing'=>2,'shipped','out_for_delivery'=>3,'completed'=>4,default=>null};
     $processStages = [
@@ -31,11 +50,11 @@
     ];
   @endphp
   @if(in_array($order->status,\App\Services\Invoices\InvoiceDispatch::STATUSES,true))
-    <section class="admin-panel">
+    <section class="admin-panel" id="order-invoice">
       <div class="admin-panel-title"><h2>Fatura işlemleri</h2></div>
       @if($invoiceRequest)<p>Fatura oluşturma isteği mevcut. <a href="{{ route('admin.invoices.index') }}">Fatura yönetimini aç</a></p>
       @elseif($paymentVerified && \App\Services\Invoices\InvoiceDispatch::staging())
-        <form method="POST" action="{{ route('admin.invoices.create') }}" class="admin-form">@csrf
+        <form method="POST" action="{{ route('admin.invoices.create') }}" class="admin-form" data-order-progress="Fatura oluşturma isteği gönderiliyor">@csrf
           <input type="hidden" name="orders[]" value="{{ $order->id }}">
           @if($order->shipping_cents>0)<label>Kargo KDV<select name="shipping_rate"><option value="">Kayıtlı oran</option>@foreach([1,10,20] as $rate)<option value="{{ $rate }}">%{{ $rate }}</option>@endforeach</select></label>@endif
           @if($missingInvoiceVat->isNotEmpty())
@@ -355,6 +374,21 @@
     </div>
   </div>
 </div>
+<nav class="newtic-order-quickbar" aria-label="Sipariş hızlı işlemleri">
+  @if($quickBarcode)
+    <a href="{{ route('admin.shipping-shipments.label',$order) }}" data-order-pdf="Kargo barkodu hazırlanıyor" data-order-preview><x-admin-icon name="truck"/><span>Barkodu görüntüle</span></a>
+  @else
+    <a href="#order-shipping" data-order-jump><x-admin-icon name="truck"/><span>{{ $quickShipment ? 'Kargo durumu' : 'Kargo barkodu' }}</span></a>
+  @endif
+  @if($quickLiveFinal)
+    <a href="{{ route('admin.edm.live.download',['invoice'=>$quickLive->id,'format'=>'pdf']) }}" data-order-pdf="Fatura hazırlanıyor" data-order-preview><x-admin-icon name="download"/><span>{{ $quickInvoiceLabel }}</span></a>
+  @elseif($order->is_test && !$quickInvoiceRecord && $paymentVerified && in_array($order->status,\App\Services\Invoices\InvoiceDispatch::STATUSES,true) && \App\Services\Invoices\InvoiceDispatch::staging())
+    <a href="#order-invoice" data-order-jump><x-admin-icon name="check"/><span>{{ $quickInvoiceLabel }}</span></a>
+  @else
+    <a href="{{ $quickInvoiceUrl }}"><x-admin-icon name="check"/><span>{{ $quickInvoiceLabel }}</span></a>
+  @endif
+  <a href="{{ route('admin.orders.document',[$order,'proforma','preview'=>1]) }}" data-order-pdf="Hazırlama fişi hazırlanıyor" data-order-preview><x-admin-icon name="package"/><span>Hazırlama fişi</span></a>
+</nav>
 @if($canEditDelivery)
   @include('admin.orders.delivery-editor')
 @endif
