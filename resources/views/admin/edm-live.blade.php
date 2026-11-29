@@ -34,7 +34,7 @@
     <button class="admin-primary" type="submit">Canlı hesabı doğrula ve kaydet</button>
   </form>
 </section>
-<section class="admin-panel">
+<section class="admin-panel" id="edm-live-order-actions" style="scroll-margin-top:100px">
   <h2>Fatura bekleyen gerçek siparişler</h2>
   <p>Alıcının mükellefiyeti EDM üzerinden sorgulanır. Kimlik vermeyen vergi mükellefi olmayan nihai tüketici için ayrı onay gerekir. Eksik KDV/sevk bilgileri otomatik işlenmez. İlk canlı belgeyi kontrol ederek gönderin.</p>
   @forelse($orders as $order)
