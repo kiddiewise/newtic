@@ -38,8 +38,8 @@
   <h2>Fatura bekleyen gerçek siparişler</h2>
   <p>Alıcının mükellefiyeti EDM üzerinden sorgulanır. Kimlik vermeyen vergi mükellefi olmayan nihai tüketici için ayrı onay gerekir. Eksik KDV/sevk bilgileri otomatik işlenmez. İlk canlı belgeyi kontrol ederek gönderin.</p>
   @forelse($orders as $order)
-    <details><summary>{{ $order->order_number }} · {{ number_format($order->total_cents/100,2,',','.') }} TL</summary>
-      <form method="POST" action="{{ route('admin.edm.live.load',['order'=>$order->id]) }}" class="admin-form">@csrf
+    <details @if(request()->integer('order')===$order->id) open @endif><summary>{{ $order->order_number }} · {{ number_format($order->total_cents/100,2,',','.') }} TL</summary>
+      <form method="POST" action="{{ route('admin.edm.live.load',['order'=>$order->id]) }}" class="admin-form" data-order-progress="Fatura taslağı oluşturuluyor">@csrf
         <label class="admin-check"><input type="checkbox" name="confirm_anonymous_consumer" value="1"> Yalnızca TCKN vermeyen, vergi mükellefi olmayan bireysel nihai tüketici için kimlik istisnası uygulanmasını onaylıyorum.</label>
         <label>e-Fatura posta kutusu (birden çok etiket varsa)<input name="alias" maxlength="259"></label>
         <label>Kargo KDV oranı<select name="shipping_rate"><option value="">Seçiniz (kargo varsa)</option><option value="1">%1</option><option value="10">%10</option><option value="20">%20</option></select></label>
@@ -60,16 +60,16 @@
     <div class="admin-detail-line"><span>{{ $invoice->order_number }} · {{ $invoice->profile }} · {{ $invoice->invoice_number ?? 'Numara doğrulanmadı' }}</span><strong>{{ ['draft_acknowledged'=>'Taslak kabul edildi','transport_started'=>'İşlem başladı','unconfirmed'=>'Belirsiz'][$invoice->load_state] ?? $invoice->load_state }}</strong></div>
     <p>Gönderim: {{ ['accepted_for_processing'=>'EDM kabul etti','confirmed_via_readback'=>'EDM belge sorgusuyla doğrulandı','transport_started'=>'Gönderim başladı','unconfirmed'=>'Belirsiz'][$invoice->send_state] ?? 'Başlatılmadı' }} · Durum: {{ $invoice->portal_state ?? 'Sorgulanmadı' }} {{ $invoice->diagnostic ?? '' }}</p>
     @if($invoice->invoice_number || in_array($invoice->load_state,['unconfirmed','transport_started'],true))
-      <form method="POST" action="{{ route('admin.edm.live.refresh',['invoice'=>$invoice->id]) }}">@csrf <button type="submit" class="admin-secondary">Durum ve belgeleri sorgula</button></form>
+      <form method="POST" action="{{ route('admin.edm.live.refresh',['invoice'=>$invoice->id]) }}" data-order-progress="Fatura durumu sorgulanıyor">@csrf <button type="submit" class="admin-secondary">Durum ve belgeleri sorgula</button></form>
     @endif
     @if($invoice->load_state==='draft_acknowledged' && $invoice->send_state===null && $active && !$checkoutTest)
-      <form method="POST" action="{{ route('admin.edm.live.send',['invoice'=>$invoice->id]) }}" class="admin-form">@csrf
+      <form method="POST" action="{{ route('admin.edm.live.send',['invoice'=>$invoice->id]) }}" class="admin-form" data-order-progress="Fatura EDM’ye gönderiliyor">@csrf
         <label class="admin-check"><input type="checkbox" name="confirm_send" value="1" required> Gerçek faturanın nihai EDM gönderimini onaylıyorum.</label>
         <button class="admin-primary" type="submit">Nihai faturayı gönder</button>
       </form>
     @endif
     @if($invoice->portal_state==='send_succeeded' && $invoice->final_xml_sha256 && $invoice->final_pdf_sha256)
-      <a href="{{ route('admin.edm.live.download',['invoice'=>$invoice->id,'format'=>'pdf']) }}">PDF indir</a> · <a href="{{ route('admin.edm.live.download',['invoice'=>$invoice->id,'format'=>'xml']) }}">XML indir</a>
+      <a href="{{ route('admin.edm.live.download',['invoice'=>$invoice->id,'format'=>'pdf']) }}" data-order-pdf="Fatura hazırlanıyor" data-order-preview>PDF görüntüle</a> · <a href="{{ route('admin.edm.live.download',['invoice'=>$invoice->id,'format'=>'xml']) }}">XML indir</a>
     @endif
   @empty<p>Henüz canlı fatura yok.</p>@endforelse
   {{ $invoices->links() }}
