@@ -9,3 +9,8 @@
 /.github export-ignore
 CHANGELOG.md export-ignore
 .styleci.yml export-ignore
+
+# Agent instructions and design policy are development-only.
+/.agents export-ignore
+/DESIGN.md export-ignore
+/AGENTS.md export-ignore
