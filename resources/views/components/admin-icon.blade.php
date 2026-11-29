@@ -26,6 +26,8 @@
 @case('trash-2')<path d="M3 6h18M8 6V4h8v2M5 6l1 15h12l1-15M10 10v7M14 10v7"/>@break
 @case('external-link')<path d="M13 5h6v6M19 5l-9 9"/><path d="M19 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/>@break
 @case('more')<circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>@break
+@case('barcode')<path d="M3 7V4h4M17 4h4v3M21 17v3h-4M7 20H3v-3M7 8v8M10 8v8M13 8v8M17 8v8"/>@break
+@case('clipboard-list')<rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="3" width="6" height="4" rx="1.5"/><path d="m8 12 1 1 2-2M13 12h3m-8 5 1 1 2-2M13 17h3"/>@break
 @case('file-text')<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h8"/>@break
 @case('megaphone')<path d="M3 10v4h4l11 5V5L7 10H3zM7 14l2 6h3l-2-5"/>@break
 @case('menu')<path d="M4 6h16M4 12h16M4 18h16"/>@break
