@@ -290,7 +290,7 @@
     <div class="legal-footer-trust">
       <strong>{{ $footerConfig['payment_title'] }}</strong>
       @if($merchantPaymentMarks->isNotEmpty())
-        <div class="legal-footer-brand-badges" aria-label="Ödeme markaları">
+        <div class="legal-footer-brand-badges legal-footer-payment-marks" aria-label="Ödeme markaları">
           @foreach($merchantPaymentMarks as $mark)
             <span class="legal-footer-mark">
               @if($mark->verification_url)<a href="{{ $mark->verification_url }}" target="_blank" rel="noopener noreferrer">@endif

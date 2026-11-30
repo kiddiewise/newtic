@@ -129,7 +129,9 @@ try{
      const logo=footer.locator('img[alt="'+title+'"]');
      await logo.scrollIntoViewIfNeeded();
      await logo.evaluate(img=>img.decode());
-     assert.ok(await logo.isVisible());
+     await logo.waitFor({state:'visible',timeout:5000});
+     const dimensions=await logo.evaluate(img=>({width:img.getBoundingClientRect().width,height:img.getBoundingClientRect().height,naturalWidth:img.naturalWidth}));
+     assert.ok(dimensions.width>=60&&dimensions.height>=24&&dimensions.naturalWidth>0,`${title} ${width}px: ${JSON.stringify(dimensions)}`);
    }
    assert.equal(await footer.getByText('Bu internet sitesindeki ödeme hizmetleri PAYTR',{exact:false}).count(),0);
    assert.ok(await footer.locator('[data-open-cookie-preferences]').isVisible());
