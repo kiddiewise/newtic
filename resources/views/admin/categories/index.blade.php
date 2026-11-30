@@ -9,15 +9,16 @@
   </div>
   <a class="admin-primary" href="{{ route('admin.categories.create') }}">+ Yeni kategori</a>
 </div>
-<div class="admin-panel">
+<div class="admin-panel newtic-category-workspace" data-category-workspace>
   <div class="admin-panel-title"><h2>Tüm kategoriler</h2><span>{{ $categories->count() }} kategori</span></div>
+  <div class="newtic-category-search" hidden data-category-search><label for="category-tree-query">Kategori ara</label><input id="category-tree-query" type="search" placeholder="Kategori adı" autocomplete="off"><span role="status" aria-live="polite" data-category-match-count></span></div>
   @forelse($choices as $choice)
     @php
       $category = $categories->get($choice['category']->id);
       $extraProducts = (int) ($additionalCounts[$category->id] ?? 0);
       $totalProducts = $category->products_count + $extraProducts;
     @endphp
-    <div class="admin-catalog-row category-tree-admin-row" style="--depth:{{ min(5, $choice['depth']) }}">
+    <div class="admin-catalog-row category-tree-admin-row" data-category-tree-item data-category-query="{{ $choice['label'] }}" style="--depth:{{ min(5, $choice['depth']) }}">
       <img class="admin-catalog-photo" src="{{ asset($category->image_path ?: 'assets/categories/renkli-kursun.svg') }}" alt="" loading="lazy" width="68" height="68">
       <div class="admin-catalog-info">
         <strong>{{ $choice['label'] }}</strong>
@@ -45,6 +46,7 @@
   @empty
     <p class="admin-empty">Henüz kategori bulunmuyor. İlk ana kategorini oluştur.</p>
   @endforelse
+  <p class="admin-empty" data-category-no-match hidden>Aramaya uygun kategori yok.</p>
 </div>
 <p class="admin-description">Kategoriyi silmeden önce bağlı ürünleri tek işlemle taşıyabilirsin. Alt kategoriler otomatik silinmez veya taşınmaz.</p>
 

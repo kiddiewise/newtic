@@ -7,7 +7,8 @@
     <a class="admin-secondary" href="{{ route('blog.show', $post->slug) }}" target="_blank" rel="noopener noreferrer">Yazıyı görüntüle ↗</a>
   @endif
 </div>
-<form method="POST" enctype="multipart/form-data" action="{{ $post->exists ? route('admin.blog.posts.update', $post) : route('admin.blog.posts.store') }}" class="blog-admin-editor-form">
+<nav class="newtic-editor-jumps" aria-label="Blog yazısı bölümleri"><a href="#blog-settings">Yazı bilgileri</a>@if($post->exists)<a href="#blog-blocks">İçerik blokları</a>@endif</nav>
+<form id="blog-settings" method="POST" enctype="multipart/form-data" action="{{ $post->exists ? route('admin.blog.posts.update', $post) : route('admin.blog.posts.store') }}" class="blog-admin-editor-form" data-editor-workspace>
   @csrf
   @if($post->exists) @method('PATCH') @endif
   <div class="blog-admin-editor-grid">
@@ -33,17 +34,15 @@
           @endif
         </div>
       </div>
-      <div class="admin-panel">
-        <div class="admin-panel-title"><h2>SEO ayarları</h2></div>
+      <details class="admin-panel newtic-editor-disclosure" data-editor-disclosure @if($errors->any()) open @endif><summary><span><strong>SEO ayarları</strong><small>Arama sonucu görünümü</small></span><x-admin-icon name="arrow-right"/></summary><div class="newtic-editor-disclosure-body">
         <p class="admin-description">Boş bırakırsanız başlık ve özet kullanılır. Canlı domainde canonical adres otomatik oluşturulur.</p>
         <div class="admin-form">
           <label>SEO başlığı<input name="seo_title" maxlength="190" value="{{ old('seo_title', $post->seo_title) }}" placeholder="Arama sonucu başlığı"></label>
           <label>Meta açıklaması<textarea name="seo_description" maxlength="500" rows="3" placeholder="Arama sonuçlarında görünen kısa açıklama">{{ old('seo_description', $post->seo_description) }}</textarea></label>
           <label class="admin-check"><input type="checkbox" name="seo_noindex" value="1" @checked(old('seo_noindex', $post->seo_noindex))>Arama motorlarının bu yazıyı indekslemesini engelle</label>
         </div>
-      </div>
-      <div class="admin-panel">
-        <div class="admin-panel-title"><h2>Kaynaklar</h2><span>İsteğe bağlı</span></div>
+      </div></details>
+      <details class="admin-panel newtic-editor-disclosure" data-editor-disclosure @if($errors->any()) open @endif><summary><span><strong>Kaynaklar</strong><small>İsteğe bağlı bağlantılar</small></span><x-admin-icon name="arrow-right"/></summary><div class="newtic-editor-disclosure-body">
         <p class="admin-description">Bilginin kaynağını, başlığını ve bağlantısını ekleyin. Girilmeyen kaynak alanı sitede görünmez.</p>
         <div data-blog-sources>
           @foreach(old('sources', ($post->sources ?: [['title'=>'', 'url'=>'']])) as $i => $source)
@@ -62,7 +61,7 @@
           </div>
         </template>
         <button class="admin-secondary" type="button" data-blog-source-add>+ Kaynak ekle</button>
-      </div>
+      </div></details>
     </div>
     <aside class="blog-admin-sidebar">
       <div class="admin-panel">

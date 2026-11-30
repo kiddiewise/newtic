@@ -7,9 +7,9 @@
   <p>Masaüstü ve mobil için farklı logo yükleyebilirsiniz. Siz yükleyene kadar NEWTIC varsayılan WebP logoları kullanılır.</p>
 </div>
 <div class="admin-panel">
-  <form method="POST" action="{{ route('admin.appearance.update') }}" enctype="multipart/form-data" class="admin-form admin-settings-grid">
+  <form method="POST" action="{{ route('admin.appearance.update') }}" enctype="multipart/form-data" class="admin-form admin-settings-grid newtic-brand-editor">
     @csrf @method('PATCH')
-    <div class="admin-full admin-brand-preview">
+    <section class="newtic-brand-slot"><div class="admin-brand-preview">
       <h2>Masaüstü logosu</h2>
       @if($appearance->desktop_logo_path)
         <img src="{{ asset($appearance->desktop_logo_path) }}" alt="Yüklü masaüstü logosu" height="80">
@@ -24,7 +24,7 @@
       <small><strong>Önerilen: 800 × 200 px</strong> (4:1 yatay). Şeffaf PNG veya WebP; en çok 5 MB. Önemli logo öğelerini kenarlardan uzak tutun.</small>
     </label>
     <label class="admin-check admin-full"><input type="checkbox" name="remove_desktop_logo" value="1"> Masaüstü logosunu kaldır ve varsayılana dön</label>
-    <div class="admin-full admin-brand-preview">
+    </section><section class="newtic-brand-slot"><div class="admin-brand-preview">
       <h2>Mobil logosu</h2>
       @if($appearance->mobile_logo_path)
         <img src="{{ asset($appearance->mobile_logo_path) }}" alt="Yüklü mobil logosu" height="80">
@@ -39,7 +39,7 @@
       <small><strong>Önerilen: 320 × 320 px</strong> (1:1 kare). Şeffaf PNG veya WebP; en çok 5 MB.</small>
     </label>
     <label class="admin-check admin-full"><input type="checkbox" name="remove_mobile_logo" value="1"> Mobil logosunu kaldır ve varsayılana dön</label>
-    <div class="admin-form-actions"><button class="admin-primary" type="submit">Logoları kaydet</button></div>
+    </section><div class="admin-form-actions admin-full"><button class="admin-primary" type="submit">Logoları kaydet</button></div>
   </form>
 </div>
 @endsection

@@ -23,6 +23,7 @@
         <input type="search" name="q" value="{{ $term }}" maxlength="100" placeholder="Ürün adı veya SKU ile ara" aria-label="Ürün adı veya SKU ile ara">
         <button type="submit">Ara</button>
       </div>
+      <details class="newtic-filter-disclosure" @if($categoryId||($sort&&$sort!=='newest')) open @endif><summary>Filtreler ve sıralama <x-admin-icon name="arrow-right"/></summary>
       <div class="newtic-product-filter-fields">
         <label>Kategori<select name="category">
           <option value="">Tüm kategoriler</option>
@@ -38,7 +39,7 @@
       </div>
       <div class="newtic-product-filter-actions">
         <a href="{{ route('admin.products.index') }}">Temizle</a><button type="submit">Filtrele</button>
-      </div>
+      </div></details>
     </form>
     <nav class="newtic-product-tabs" aria-label="Ürün filtreleri">
       @foreach(['all'=>'Tümü','active'=>'Yayında','inactive'=>'Pasif','low_stock'=>'Düşük stok'] as $key=>$label)

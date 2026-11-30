@@ -6,6 +6,7 @@
     <p>Ücretsiz kargo limitini ve limit altı kargo ücretini buradan değiştirebilirsin.</p></div>
 </div>
 
+<div class="newtic-setting-summary" aria-label="Kayıtlı kargo ayarları"><div><span>Ücretsiz kargo limiti</span><strong>{{ number_format((float)$settings->free_shipping_threshold,2,',','.') }} ₺</strong></div><div><span>Limit altı kargo</span><strong>{{ number_format((float)$settings->shipping_fee,2,',','.') }} ₺</strong></div></div>
 <div class="admin-panel">
   <div class="admin-panel-title"><h2>Kargo tutarları</h2></div>
   <form class="admin-form admin-settings-grid" method="POST" action="{{ route('admin.store-settings.update') }}">
