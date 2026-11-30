@@ -1,0 +1,31 @@
+<?php
+namespace Tests\Feature;
+
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+final class AdminFoundation2026Test extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_daily_navigation_is_permanently_visible_and_routes_are_preserved(): void
+    {
+        $admin=User::factory()->create();
+        $admin->forceFill(['is_admin'=>true])->save();
+        $html=$this->actingAs($admin)->get(route('admin.dashboard'))->assertOk()
+            ->assertSee('data-newtic-admin-shell="2026"',false)
+            ->assertSee('Ana içeriğe geç')->assertSee('Günlük Operasyon')
+            ->assertSee('data-admin-primary-nav',false)->getContent();
+        $this->assertSame(1,preg_match('~<div class="admin-nav-section newtic-nav-primary" data-admin-primary-nav>.*?</div>\s*</div>~s',$html,$match));
+        foreach(['admin.orders.index','admin.shipping-operations.index','admin.invoices.index','admin.products.index'] as $route)
+            $this->assertStringContainsString(route($route),$match[0]);
+        foreach(['admin.returns.index','admin.categories.index','admin.analytics','admin.index','admin.edm.edit','admin.shipping-integrations.index','admin.software-updates.index','admin.legal.index'] as $route)
+            $this->assertStringContainsString(route($route),$html);
+        $this->get(route('admin.invoices.index'))->assertOk()->assertSee('newtic-desktop-context',false);
+        $this->get(route('admin.orders.index'))->assertOk()->assertSee('newtic-desktop-context',false);
+        $this->get(route('admin.products.index'))->assertOk();
+        $this->get(route('admin.shipping-operations.index'))->assertOk();
+        $this->get(route('home'))->assertOk()->assertDontSee('data-newtic-admin-shell',false);
+    }
+}
