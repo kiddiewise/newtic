@@ -100,3 +100,15 @@
  .admin-app-active .analytics-center .analytics-kpi.is-featured{grid-column:1/-1;grid-row:auto}
  .admin-app-active .analytics-center .analytics-kpi,.admin-app-active .analytics-center .analytics-card{padding:13px}
 }
+
+/* Narrow screens: native datetime controls have an intrinsic minimum width.
+   Constrain the field and grid track rather than clipping the page. */
+.admin-app-active .newtic-editor-disclosure-body .admin-settings-grid{min-width:0;max-width:100%}
+.admin-app-active .newtic-editor-disclosure-body .admin-settings-grid>label{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.admin-app-active .newtic-editor-disclosure-body .admin-settings-grid :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]),textarea,select){width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.admin-app-active .newtic-editor-disclosure-body input[type=datetime-local]{appearance:auto;min-inline-size:0;max-inline-size:100%}
+@media(max-width:900px){
+  .admin-app-active .newtic-editor-disclosure-body .admin-settings-grid{grid-template-columns:minmax(0,1fr)}
+  .admin-app-active .newtic-editor-disclosure-body .admin-settings-grid>*{grid-column:1/-1;min-width:0}
+  .admin-app-active .newtic-editor-disclosure-body .admin-form-actions{flex-wrap:wrap}
+}

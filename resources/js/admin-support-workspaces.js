@@ -5,11 +5,12 @@ document.querySelectorAll('[data-editor-workspace]').forEach(form=>{
       if(el instanceof HTMLDetailsElement)el.open=true;
   },true);
   const external=[...document.querySelectorAll('[data-editor-external-submit]')].filter(button=>button.form===form);
+  const originalText=new Map(external.map(button=>[button,button.textContent]));
   form.addEventListener('submit',event=>{
     if(event.defaultPrevented||!form.checkValidity())return;
     for(const button of external){button.disabled=true;button.textContent='Kaydediliyor…';}
   });
-  window.addEventListener('pageshow',event=>{if(event.persisted)for(const button of external)button.disabled=false;});
+  window.addEventListener('pageshow',event=>{if(event.persisted)for(const button of external){button.disabled=false;button.textContent=originalText.get(button);}});
 });
 const categories=document.querySelector('[data-category-workspace]');
 if(categories){

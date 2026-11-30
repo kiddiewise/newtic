@@ -44,7 +44,7 @@ try{
      assert.equal(result.navVisible,width<=900);
      assert.equal(result.desktopContext,width>900);
      if(width<=900)assert.ok(Math.abs(result.navHeight-77)<=1,`${name} ${width} nav height changed: ${result.navHeight}`);
-     assert.ok(result.bodyWidth<=width+1,`${name} ${width} page overflow`);
+     assert.ok(result.bodyWidth<=width+1,`${name} ${width} page overflow: ${JSON.stringify(await page.evaluate(()=>[...document.querySelectorAll('body *')].filter(el=>el.getClientRects().length&&el.getBoundingClientRect().right>innerWidth+1).slice(0,12).map(el=>({tag:el.tagName,class:el.className,right:el.getBoundingClientRect().right}))))}`);
      if(name.endsWith('order-detail')){
        await page.locator('.newtic-fulfillment-actions a[href="#order-shipping"]').click();
        assert.equal(await page.locator('#order-shipping details[data-workspace-panel]').getAttribute('open'),'');
