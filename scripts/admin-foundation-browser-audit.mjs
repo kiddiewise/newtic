@@ -28,6 +28,7 @@ try{
    await page.waitForFunction(()=>getComputedStyle(document.body).getPropertyValue('--nt-primary').trim()==='#166c50');
    for(const width of [320,360,390,768,1024,1440]){
      await page.setViewportSize({width,height:width<901?820:960});
+     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
      const result=await page.evaluate(()=>{
        const visible=el=>!!el&&el.getClientRects().length>0&&getComputedStyle(el).display!=='none';
        const nav=document.querySelector('.admin-mobile-nav');
@@ -105,7 +106,12 @@ try{
        page.once('dialog',dialog=>dialog.accept());
        await group.locator('[data-footer-remove-group]').click();
        assert.equal(await groups.locator('[data-footer-group]').count(),before);
-       for(const title of ['Visa','Mastercard','TROY'])assert.ok(await page.locator('.footer-editor-mark img[alt="'+title+'"]').evaluate(img=>img.complete&&img.naturalWidth>0));
+       for(const title of ['Visa','Mastercard','TROY']){
+         const logo=page.locator('.footer-editor-mark img[alt="'+title+'"]');
+         await logo.scrollIntoViewIfNeeded();
+         await logo.evaluate(img=>img.decode());
+         assert.ok(await logo.evaluate(img=>img.complete&&img.naturalWidth>0));
+       }
      }
      report.push({name,width,...result});
      if([390,1440].includes(width))await page.screenshot({path:resolve(output,name+'-'+width+'.png'),fullPage:true});
@@ -114,6 +120,7 @@ try{
  await page.goto('http://localhost/fixture/footer-store');
  for(const width of [320,360,390,768,1024,1440]){
    await page.setViewportSize({width,height:900});
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
    const footer=page.locator('#store-footer');
    await footer.scrollIntoViewIfNeeded();
    assert.ok(await footer.getByText('Özel bağlantılar',{exact:true}).isVisible());
