@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <meta name="robots" content="noindex,nofollow,noarchive">
-  <meta name="theme-color" content="#092037">
+  <meta name="theme-color" content="{{ auth()->check() && auth()->user()->is_admin ? '#f3f5f1' : '#092037' }}">
   <link rel="manifest" href="{{ asset('assets/pwa/newtic-admin.webmanifest') }}">
   <link rel="apple-touch-icon" href="{{ asset('assets/pwa/newtic-admin-192.png') }}">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -71,12 +71,27 @@
       ['label' => 'Yasal Sayfalar & KVKK', 'name' => 'admin.legal.index', 'active' => 'admin.legal.*', 'icon' => 'shield'],
     ]],
   ];
+  // Reuse existing destinations and their permission-independent presentation metadata.
+  $menuItems = collect($menuGroups)->flatMap(fn($group) => $group['items'])->keyBy('name');
+  $navigationOrder = [
+    ['label'=>'Günlük Operasyon','primary'=>true,'routes'=>['admin.orders.index','admin.shipping-operations.index','admin.invoices.index','admin.products.index']],
+    ['label'=>'Ürün & Sipariş Yönetimi','routes'=>['admin.returns.index','admin.payment-notifications.index','admin.categories.index','admin.stock','admin.reviews.index','admin.product-badges.index','admin.product-imports.index']],
+    ['label'=>'Büyüme ve Analiz','routes'=>['admin.analytics','admin.reports','admin.customers','admin.marketing.index','admin.google-merchant.edit']],
+    ['label'=>'Mağaza ve İçerik','routes'=>['admin.index','admin.menus.mega-menu.edit','admin.blog.posts.index','admin.announcements.index','admin.appearance.edit','admin.seo.edit','admin.redirects.index']],
+    ['label'=>'Sistem Ayarları','routes'=>['admin.bank-accounts.index','admin.edm.edit','admin.paytr-settings.edit','admin.shipping-integrations.index','admin.store-settings.edit','admin.pwa.index','admin.email-center.index','admin.google-login.edit','admin.legal.index','admin.system-health','admin.software-updates.index','admin.security']],
+  ];
+  $menuGroups = collect($navigationOrder)->map(fn($group)=>[
+    'label'=>$group['label'],'primary'=>$group['primary']??false,
+    'items'=>collect($group['routes'])->map(fn($name)=>$menuItems->get($name))->filter()->values()->all(),
+  ])->all();
   $activeGroupLabel = request()->routeIs('admin.dashboard') ? 'Genel Bakış' : 'Mağaza yönetimi';
+  $activePageLabel = request()->routeIs('admin.dashboard') ? 'Genel Bakış' : 'Yönetim';
   foreach ($menuGroups as $group) {
     foreach ($group['items'] as $link) {
       if (request()->routeIs($link['active'])
           || ($link['name'] === 'admin.index' && request()->routeIs('admin.sections.*', 'admin.slides.*'))) {
         $activeGroupLabel = $group['label'];
+        $activePageLabel = $link['label'];
         break 2;
       }
     }
@@ -84,12 +99,13 @@
 @endphp
 <body class="admin-body {{ $adminAuthenticated ? 'admin-app-active' : 'admin-auth-only' }} {{ $adminAuthenticated && request()->routeIs('admin.dashboard') ? 'admin-dashboard-page' : '' }}">
 @if($adminAuthenticated)
-<div class="admin-app-shell">
+<a class="newtic-skip-link" href="#admin-content">Ana içeriğe geç</a>
+<div class="admin-app-shell" data-newtic-admin-shell="2026">
   <div class="admin-sidebar-backdrop" data-admin-sidebar-backdrop hidden></div>
   <aside class="admin-sidebar" id="admin-sidebar" aria-label="Yönetim menüsü" data-admin-sidebar>
     <a href="{{ route('admin.dashboard') }}" class="admin-sidebar-brand" aria-label="NEWTIC Genel Bakış">
-      <span class="admin-sidebar-logo-surface"><img class="admin-sidebar-brand-logo" src="{{ asset($adminAppearance->desktopLogo()) }}" alt="NEWTIC" width="150" height="38"></span>
-      <span class="admin-sidebar-brand-caption">Yönetim Paneli</span>
+      <span class="admin-sidebar-logo-surface"><img class="admin-sidebar-brand-logo" src="{{ asset('assets/brand/newtic-logo.webp') }}" alt="NEWTIC" width="150" height="38"></span>
+      <span class="admin-sidebar-brand-caption">{{ \App\Support\StoreIdentity::name() }}</span>
     </a>
     <div class="admin-sidebar-scroll">
       <nav class="admin-sidebar-nav" aria-label="Ana yönetim">
@@ -101,8 +117,13 @@
               || ($link['name'] === 'admin.index' && request()->routeIs('admin.sections.*', 'admin.slides.*'))
             );
           @endphp
-          <details class="admin-nav-section" name="admin-menu-groups" @if($groupActive) open @endif>
-            <summary><span>{{ $group['label'] }}</span><x-admin-icon name="arrow-right" class="admin-nav-group-arrow" /></summary>
+          @if($group['primary'])
+            <div class="admin-nav-section newtic-nav-primary" data-admin-primary-nav>
+              <p class="newtic-nav-label">{{ $group['label'] }}</p>
+          @else
+            <details class="admin-nav-section" name="admin-menu-groups" @if($groupActive) open @endif>
+              <summary><span>{{ $group['label'] }}</span><x-admin-icon name="arrow-right" class="admin-nav-group-arrow" /></summary>
+          @endif
             <div class="admin-nav-section-items">
               @foreach($group['items'] as $item)
                 @php $active = request()->routeIs($item['active'])
@@ -116,7 +137,7 @@
                 </a>
               @endforeach
             </div>
-          </details>
+          @if($group['primary'])</div>@else</details>@endif
         @endforeach
       </nav>
     </div>
@@ -135,6 +156,7 @@
     <header class="admin-topbar">
       <div class="admin-topbar-inner">
         <button class="admin-menu-toggle" type="button" aria-controls="admin-sidebar" aria-expanded="false" aria-label="Menüyü aç" data-admin-menu-toggle><x-admin-icon name="menu" /></button>
+        <div class="newtic-desktop-context"><span>{{ $activeGroupLabel }}</span><strong>{{ $activePageLabel }}</strong></div>
         <a class="newtic-desktop-header-brand" href="{{ route('admin.dashboard') }}" aria-label="NEWTIC Genel Bakış"><img src="{{ asset('assets/brand/newtic-logo.webp') }}" alt="NEWTIC Commerce" width="400" height="128"></a>
         <a class="newtic-mobile-header-brand" href="{{ route('admin.dashboard') }}" aria-label="NEWTIC Genel Bakış"><img src="{{ asset('assets/brand/newtic-logo.webp') }}" alt="NEWTIC Commerce" width="400" height="128"></a>
         <form class="newtic-mobile-header-logout" method="POST" action="{{ route('admin.logout') }}">
@@ -157,7 +179,7 @@
         </div>
       </div>
     </header>
-    <main class="admin-main" id="admin-content">
+    <main class="admin-main" id="admin-content" tabindex="-1">
       <div class="admin-order-toast" data-admin-order-toast role="status" hidden><span data-admin-order-toast-text></span><a href="{{ route('admin.orders.index', ['unread' => 1]) }}">Yeni siparişleri gör</a></div>
       @if(session('success'))<div class="admin-alert admin-alert-success" role="status"><x-admin-icon name="check" /> {{ session('success') }}</div>@endif
       @if($errors->any())

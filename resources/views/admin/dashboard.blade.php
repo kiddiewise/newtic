@@ -12,12 +12,12 @@
 <section class="admin-panel admin-dashboard-actions admin-dashboard-actions-first">
     <div class="admin-panel-title"><h2>Hızlı işlemler</h2></div>
     <div class="admin-action-grid">
+      <a href="{{ route('admin.orders.index',['unread'=>1]) }}" class="newtic-daily-primary"><span class="is-mint"><x-admin-icon name="bag" /></span>Yeni siparişler</a>
+      <a href="{{ route('admin.shipping-operations.index') }}"><span class="is-blue"><x-admin-icon name="truck" /></span>Kargo işlemleri</a>
+      <a href="{{ route('admin.invoices.index') }}"><span class="is-purple"><x-admin-icon name="file-text" /></span>Fatura yönetimi</a>
       <a href="{{ route('admin.products.create') }}"><span class="is-mint"><x-admin-icon name="plus" /></span>Yeni ürün</a>
-      <a href="{{ route('admin.orders.index') }}"><span class="is-blue"><x-admin-icon name="bag" /></span>Siparişler</a>
       <a href="{{ route('admin.payment-notifications.index') }}"><span class="is-orange"><x-admin-icon name="landmark" /></span>Ödeme bildirimleri</a>
-      <a href="{{ route('admin.categories.index') }}"><span class="is-purple"><x-admin-icon name="grid" /></span>Kategoriler</a>
-      <a href="{{ route('admin.index') }}"><span class="is-mint"><x-admin-icon name="layout" /></span>Anasayfa Düzenle</a>
-      <a href="{{ route('admin.bank-accounts.index') }}"><span class="is-blue"><x-admin-icon name="settings" /></span>Banka hesapları</a>
+      <a href="{{ route('admin.index') }}"><span class="is-blue"><x-admin-icon name="layout" /></span>Anasayfa Düzenle</a>
     </div>
   </section>
 <a class="newtic-dashboard-live" href="{{ route('admin.analytics') }}" data-live-section>
