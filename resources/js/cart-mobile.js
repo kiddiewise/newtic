@@ -93,6 +93,6 @@ if (cartSheet) {
     if (event.matches && document.body.classList.contains('cart-summary-open')) close();
   });
 
-  // The cart header link navigates to the storefront directly.
+  // Cart links use the server-recorded shopping page (or home).
   // Never traverse browser history here: the previous entry can be checkout.
 }

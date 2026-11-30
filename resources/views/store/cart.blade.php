@@ -3,7 +3,7 @@
 @section('content')
 
 <header class="cart-mobile-header" aria-label="Sepet üst menüsü">
-  <a href="{{ route('home') }}" class="cart-mobile-back" data-cart-back aria-label="Alışverişe geri dön">
+  <a href="{{ $shoppingReturnUrl }}" class="cart-mobile-back" data-cart-back aria-label="Alışverişe geri dön">
     <x-store-icon name="chevron-left" />
   </a>
   <strong>Sepet</strong>
@@ -15,7 +15,7 @@
 
   <div class="cart-page-heading">
     <div><p class="eyebrow">{{ mb_strtoupper(\App\Support\StoreIdentity::name(), 'UTF-8') }}</p><h1>Sepet <span>({{ $cart['count'] }} Ürün)</span></h1></div>
-    <a href="{{ route('search') }}">Alışverişe devam et <span aria-hidden="true">›</span></a>
+    <a href="{{ $shoppingReturnUrl }}" data-cart-continue>Alışverişe devam et <span aria-hidden="true">›</span></a>
   </div>
 
   @if($pendingPaytrOrder)
@@ -64,7 +64,7 @@
       </div>
       <h2>Sepetin henüz boş</h2>
       <p>Ürünlerimizi keşfetmeye hazır mısın? Beğendiklerini kolayca sepetine ekleyebilirsin.</p>
-      <a class="cart-primary" href="{{ route('search') }}">Ürünleri keşfet</a>
+      <a class="cart-primary" href="{{ $shoppingReturnUrl }}">Ürünleri keşfet</a>
     </div>
   @else
     @include('store.partials.cart-shipping-progress', ['cart' => $cart])
