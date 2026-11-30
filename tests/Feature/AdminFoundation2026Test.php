@@ -26,6 +26,13 @@ final class AdminFoundation2026Test extends TestCase
         $this->get(route('admin.orders.index'))->assertOk()->assertSee('newtic-desktop-context',false);
         $this->get(route('admin.products.index'))->assertOk();
         $this->get(route('admin.shipping-operations.index'))->assertOk();
+        if (getenv('NEWTIC_ADMIN_RENDER_FIXTURES')==='1') {
+            $directory=storage_path('app/admin-foundation-fixtures');
+            if (!is_dir($directory)) mkdir($directory,0700,true);
+            foreach (['dashboard'=>'admin.dashboard','orders'=>'admin.orders.index','invoices'=>'admin.invoices.index','products'=>'admin.products.index'] as $name=>$route) {
+                file_put_contents($directory.'/'.$name.'.html',$this->get(route($route))->assertOk()->getContent());
+            }
+        }
         $this->get(route('home'))->assertOk()->assertDontSee('data-newtic-admin-shell',false);
     }
 }
