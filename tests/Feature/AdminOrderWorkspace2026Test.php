@@ -57,7 +57,7 @@ final class AdminOrderWorkspace2026Test extends TestCase
         DB::table('invoice_dispatch_requests')->insert(['order_id'=>$other->id,'requested_by'=>$admin->id,'account_revision'=>$revision,'source'=>'manual','state'=>'uncertain','diagnostic'=>'UNRELATED-SECRET-DIAGNOSTIC','created_at'=>now(),'updated_at'=>now()]);
         $this->get(route('admin.orders.show',$order))->assertOk()->assertDontSee('UNRELATED-SECRET-DIAGNOSTIC');
         DB::table('invoice_dispatch_requests')->insert(['order_id'=>$order->id,'requested_by'=>$admin->id,'account_revision'=>$revision,'source'=>'manual','state'=>'uncertain','diagnostic'=>'CURRENT-ORDER-DIAGNOSTIC','created_at'=>now(),'updated_at'=>now()]);
-        $this->get(route('admin.orders.show',$order))->assertOk()->assertSee('CURRENT-ORDER-DIAGNOSTIC')->assertSee('Sonuç belirsiz')->assertDontSee('UNRELATED-SECRET-DIAGNOSTIC');
+        $this->get(route('admin.orders.show',$order))->assertOk()->assertSee('CURRENT-ORDER-DIAGNOSTIC')->assertSee('Sonuç doğrulanamadı')->assertDontSee('UNRELATED-SECRET-DIAGNOSTIC');
         $this->get(route('admin.orders.show',$live))->assertOk()->assertSee('Canlı gönderim kapalı')->assertSee('name="confirm_load"',false)->assertDontSee('CURRENT-ORDER-DIAGNOSTIC');
     }
 
