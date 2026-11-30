@@ -5,7 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <meta name="robots" content="noindex,nofollow,noarchive">
-  <meta name="theme-color" content="{{ auth()->check() && auth()->user()->is_admin ? '#f3f5f1' : '#092037' }}">
+  @if(auth()->check() && auth()->user()->is_admin)
+    <meta name="theme-color" content="#f3f5f1">
+  @else
+    <meta name="theme-color" content="#092037">
+  @endif
   <link rel="manifest" href="{{ asset('assets/pwa/newtic-admin.webmanifest') }}">
   <link rel="apple-touch-icon" href="{{ asset('assets/pwa/newtic-admin-192.png') }}">
   <meta name="apple-mobile-web-app-capable" content="yes">

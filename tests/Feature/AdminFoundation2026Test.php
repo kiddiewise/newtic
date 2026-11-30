@@ -13,8 +13,10 @@ final class AdminFoundation2026Test extends TestCase
     {
         $admin=User::factory()->create();
         $admin->forceFill(['is_admin'=>true])->save();
+        $this->get(route('admin.login'))->assertOk()->assertSee('name="theme-color" content="#092037"',false);
         $html=$this->actingAs($admin)->get(route('admin.dashboard'))->assertOk()
             ->assertSee('data-newtic-admin-shell="2026"',false)
+            ->assertSee('name="theme-color" content="#f3f5f1"',false)
             ->assertSee('Ana içeriğe geç')->assertSee('Günlük Operasyon')
             ->assertSee('data-admin-primary-nav',false)->getContent();
         $this->assertSame(1,preg_match('~<div class="admin-nav-section newtic-nav-primary" data-admin-primary-nav>.*?</div>\s*</div>~s',$html,$match));
