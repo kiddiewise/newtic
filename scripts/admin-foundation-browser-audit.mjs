@@ -11,7 +11,7 @@ const context=await browser.newContext({reducedMotion:'reduce',viewport:{width:1
 await context.route('**/*',async route=>{
  const req=route.request(),url=new URL(req.url());
  if(req.method()!=='GET'||!['localhost','127.0.0.1'].includes(url.hostname))return route.abort();
- if(/^\/fixture\/(dashboard|orders|invoices|products)$/.test(url.pathname)){
+ if(/^\/fixture\/(dashboard|orders|invoices|products|order-detail|live-order-detail)$/.test(url.pathname)){
    const body=await readFile(resolve(fixtures,url.pathname.split('/').pop()+'.html'));
    return route.fulfill({contentType:'text/html; charset=utf-8',body});
  }
@@ -22,7 +22,7 @@ await context.route('**/*',async route=>{
 const page=await context.newPage();
 const report=[];
 try{
- for(const name of ['dashboard','orders','invoices','products']){
+ for(const name of ['dashboard','orders','invoices','products','order-detail','live-order-detail']){
    await page.goto('http://localhost/fixture/'+name);
    await page.locator('[data-newtic-admin-shell]').waitFor();
    await page.waitForFunction(()=>getComputedStyle(document.body).getPropertyValue('--nt-primary').trim()==='#166c50');
@@ -44,6 +44,23 @@ try{
      assert.equal(result.navVisible,width<=900);
      assert.equal(result.desktopContext,width>900);
      if(width<=900)assert.ok(Math.abs(result.navHeight-77)<=1,`${name} ${width} nav height changed: ${result.navHeight}`);
+     assert.ok(result.bodyWidth<=width+1,`${name} ${width} page overflow`);
+     if(name.endsWith('order-detail')){
+       await page.locator('.newtic-fulfillment-actions a[href="#order-shipping"]').click();
+       assert.equal(await page.locator('#order-shipping details[data-workspace-panel]').getAttribute('open'),'');
+       await page.locator('.newtic-fulfillment-actions a[href="#order-invoice"]').click();
+       assert.equal(await page.locator('#order-invoice details[data-workspace-panel]').getAttribute('open'),'');
+       assert.equal(await page.evaluate(()=>document.activeElement.id),'order-invoice');
+       assert.ok(await page.locator('[data-inline-invoice]').isVisible());
+       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`${name} ${width} expanded panel overflow`);
+       if(width<=900){
+          const g=await page.evaluate(()=>({bottom:document.querySelector('.newtic-order-quickbar').getBoundingClientRect().bottom,top:document.querySelector('.admin-mobile-nav').getBoundingClientRect().top}));
+          assert.ok(Math.abs(g.bottom-g.top)<=1,`quickbar overlap ${name} ${width}`);
+       }
+       if([390,1440].includes(width))await page.screenshot({path:resolve(output,name+'-open-'+width+'.png'),fullPage:true});
+       await page.locator('#order-invoice details[data-workspace-panel]>summary').click();
+       await page.locator('#order-shipping details[data-workspace-panel]>summary').click();
+     }
      report.push({name,width,...result});
      if([390,1440].includes(width))await page.screenshot({path:resolve(output,name+'-'+width+'.png'),fullPage:true});
    }
