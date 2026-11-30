@@ -6,6 +6,8 @@
 
   @if($order->shippingShipment)
     @php $shipment = $order->shippingShipment; @endphp
+    <div class="newtic-shipment-summary"><strong>{{ $shipment->carrier?->name ?? 'Kargo firması' }}</strong>@if($shipment->tracking_number)<small>Takip: {{ $shipment->tracking_number }}</small>@endif</div>
+    <details class="newtic-order-advanced"><summary>Gönderi ve teknik bilgiler</summary>
     <div class="ship-order-facts">
       <div><span>Entegratör</span><strong>Kargo Entegratör</strong></div>
       <div><span>Kargo firması</span><strong>{{ $shipment->carrier->name }}</strong></div>
@@ -20,6 +22,7 @@
         <div><span>Bağlantı uyarısı</span><strong>{{ $shipment->sync_failure_count }} başarısız deneme</strong></div>
       @endif
     </div>
+    </details>
     @if($shipment->remote_status)
       <div class="ship-status-summary {{ \App\Support\ShippingStatus::isException($shipment->remote_status) ? 'is-problem' : '' }}">
         <strong>{{ \App\Support\ShippingStatus::label($shipment->remote_status) }}</strong>
@@ -30,15 +33,15 @@
       </div>
     @endif
     @if($shipment->events->isNotEmpty())
-      <div class="ship-order-history">
-        <h3>Kargo hareket geçmişi</h3>
+      <details class="ship-order-history newtic-order-advanced">
+        <summary>Kargo hareket geçmişi</summary>
         <ol>
           @foreach($shipment->events->sortByDesc('id') as $event)
             <li><strong>{{ \App\Support\ShippingStatus::label($event->status) }}</strong>
               <small>{{ $event->created_at?->format('d.m.Y H:i') }} · {{ $event->source === 'callback' ? 'Kargo bildirimi' : ($event->source === 'api_sync' ? 'API kontrolü' : 'İlk kayıt') }}</small></li>
           @endforeach
         </ol>
-      </div>
+      </details>
     @endif
     <a class="admin-secondary ship-order-operations-link" href="{{ route('admin.shipping-operations.index', ['q' => $order->order_number, 'filter' => 'all']) }}"><x-admin-icon name="package"/> Kargo operasyon kaydını aç</a>
     @if($shipment->exception_note)
@@ -48,7 +51,7 @@
       <p class="ship-danger">Gönderi sonucu doğrulanamadı. Aynı sipariş için tekrar gönderi oluşturma. Kargo Entegratör panelinde bu sipariş numarasıyla kontrol ederek destek al.</p>
     @elseif($shipment->state === 'submitted' && $shippingTestAllowed && $shipment->carrier->is_dummy)
       <div class="ship-order-actions">
-        <form method="POST" action="{{ route('admin.shipping-shipments.refresh', $order) }}">
+        <form method="POST" action="{{ route('admin.shipping-shipments.refresh', $order) }}" data-order-progress="Kargo durumu sorgulanıyor">
           @csrf
           <button class="admin-secondary" type="submit"><x-admin-icon name="refresh-cw"/> Kargo durumunu yenile</button>
         </form>
@@ -89,8 +92,8 @@
         <label>Paket ağırlığı (kg, isteğe bağlı)
           <input type="number" name="kg" min="0.01" max="99999" step="0.01" value="{{ old('kg') }}" placeholder="0.25">
         </label>
-        <div class="ship-info" role="note">
-          <strong>Ödeme ve kargo tahsilatı</strong>
+        <details class="ship-info newtic-order-advanced">
+          <summary>Ödeme ve kargo tahsilatı</summary>
           <p>Bu siparişte ürün toplamı: <strong>{{ number_format($order->subtotal_cents / 100, 2, ',', '.') }} ₺</strong>.</p>
           <p>Müşteriye yansıtılan kargo bedeli:
             @if($order->shipping_cents > 0)
@@ -100,7 +103,7 @@
             @endif
           </p>
           <p><strong>Taşıma ücretinin muhatabı mağazadır.</strong> DHL veya diğer kargo firmasına ödeme, mağazanın kendi kargo anlaşmasına göre yapılır. Müşteriden kapıda ücret alınmaz.</p>
-        </div>
+        </details>
         <button class="admin-primary" type="submit"><x-admin-icon name="truck"/> Dummy Kargo barkodu oluştur</button>
       </form>
     @else

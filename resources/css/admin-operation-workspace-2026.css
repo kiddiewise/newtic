@@ -1,0 +1,85 @@
+/* Phase 2: compact, task-oriented order workspace. Scope to authenticated admin. */
+.admin-app-active .newtic-operation-workspace{color:var(--nt-ink);min-width:0}
+.admin-app-active .newtic-operation-workspace .newtic-detail-heading{margin-bottom:16px}
+.admin-app-active .newtic-operation-workspace .newtic-detail-heading h1{font:700 clamp(20px,2.6vw,32px)/1.25 "Plus Jakarta Sans",sans-serif;color:var(--nt-ink);letter-spacing:-.025em}
+.admin-app-active .newtic-operation-workspace .newtic-detail-heading .admin-back{color:var(--nt-primary);min-height:32px;align-items:center}
+.admin-app-active .newtic-operation-workspace .newtic-detail-overview{border-radius:16px;border-color:var(--nt-line);box-shadow:var(--nt-shadow);padding:20px;background:#fff}
+.admin-app-active .newtic-operation-workspace .newtic-detail-overview-top>div:first-child>strong{color:var(--nt-ink);font-size:clamp(24px,3.3vw,36px)}
+.admin-app-active .newtic-operation-workspace .newtic-detail-overview-meta>div>span{color:var(--nt-muted)}
+.admin-app-active .newtic-operation-workspace .newtic-detail-overview-meta strong{color:var(--nt-ink);font-weight:600}
+.newtic-fulfillment-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 14px}
+.admin-app-active .newtic-fulfillment-action{display:flex;align-items:center;gap:10px;min-width:0;min-height:78px;background:#fff;border:1px solid var(--nt-line);border-radius:13px;padding:12px;text-decoration:none;color:var(--nt-ink);box-shadow:var(--nt-shadow)}
+.admin-app-active .newtic-fulfillment-action:first-child{background:var(--nt-lime);border-color:#c8e59e}
+.admin-app-active .newtic-fulfillment-action:hover{border-color:var(--nt-primary)}
+.newtic-action-symbol{display:grid;place-items:center;width:42px;height:42px;border-radius:11px;flex:none}
+.newtic-action-symbol.is-pack{background:#c3e78b;color:#28461d}
+.newtic-action-symbol.is-ship{background:#e6effb;color:#345d96}
+.newtic-action-symbol.is-invoice{background:#eee9fa;color:#634797}
+.newtic-fulfillment-action>span:nth-child(2){display:grid;gap:4px;min-width:0;flex:1}
+.newtic-fulfillment-action strong{font:700 13px/1.4 "Plus Jakarta Sans",sans-serif;overflow-wrap:anywhere}
+.newtic-fulfillment-action small{font:500 11px/1.5 Montserrat,sans-serif;color:#52645b;overflow-wrap:anywhere}
+.newtic-fulfillment-action>.admin-icon{width:16px;height:16px;color:var(--nt-primary);flex:none}
+.admin-app-active .newtic-operation-workspace .admin-order-detail-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px;align-items:start}
+.admin-app-active .newtic-operation-workspace .admin-panel{padding:18px;border-color:var(--nt-line);border-radius:14px;box-shadow:var(--nt-shadow)}
+.admin-app-active .newtic-operation-workspace .admin-panel h2{font:700 17px/1.4 "Plus Jakarta Sans",sans-serif;color:var(--nt-ink)}
+.admin-app-active .newtic-operation-workspace .admin-editor-heading-icon{background:var(--nt-active);color:var(--nt-primary)}
+.admin-app-active .newtic-operation-workspace .newtic-order-item{padding:14px 0}
+.admin-app-active .newtic-operation-workspace .newtic-order-item>span>strong{font:650 14px/1.4 "Plus Jakarta Sans",sans-serif;color:var(--nt-ink)}
+.admin-app-active .newtic-operation-workspace .newtic-order-item>strong{font:700 14px/1.4 "Plus Jakarta Sans",sans-serif;color:var(--nt-ink)}
+.admin-app-active .newtic-operation-workspace .checkout-price-line.is-total{background:#f0f8ef;border-radius:8px;padding:12px;margin-top:8px;color:#14583f}
+.admin-app-active .newtic-operation-workspace .admin-detail-line>strong{color:var(--nt-ink);font-weight:600}
+.admin-app-active .newtic-operation-workspace .admin-detail-line>span,.admin-app-active .newtic-operation-workspace .admin-description{color:var(--nt-muted)}
+.newtic-workspace-disclosure{min-width:0}
+.admin-app-active .newtic-operation-workspace .newtic-workspace-disclosure>summary,.admin-app-active .newtic-orders .newtic-filter-disclosure>summary{display:flex;align-items:center;gap:10px;min-height:44px;list-style:none;cursor:pointer;color:var(--nt-ink);font:650 13px/1.4 "Plus Jakarta Sans",sans-serif}
+.newtic-workspace-disclosure>summary::-webkit-details-marker,.newtic-filter-disclosure>summary::-webkit-details-marker{display:none}
+.newtic-workspace-disclosure>summary>span{display:flex;align-items:center;gap:8px;flex:1;min-width:0;overflow-wrap:anywhere}
+.newtic-workspace-disclosure>summary>span .admin-icon{width:21px;height:21px;color:var(--nt-primary)}
+.newtic-workspace-disclosure>summary>small{max-width:43%;color:var(--nt-muted);font:500 11px/1.5 Montserrat,sans-serif;text-align:right;overflow-wrap:anywhere}
+.newtic-workspace-disclosure>summary>.admin-icon,.newtic-filter-disclosure>summary>.admin-icon{width:15px;height:15px;color:var(--nt-muted);flex:none;transition:transform .15s}
+.newtic-workspace-disclosure[open]>summary,.newtic-filter-disclosure[open]>summary{border-bottom:1px solid var(--nt-line);margin-bottom:12px;padding-bottom:8px}
+.newtic-workspace-disclosure[open]>summary>.admin-icon,.newtic-filter-disclosure[open]>summary>.admin-icon{transform:rotate(90deg)}
+.admin-app-active .newtic-operation-workspace .newtic-workspace-disclosure .admin-panel{border:0;box-shadow:none;padding:0;background:transparent}
+.admin-app-active .newtic-operation-workspace .newtic-shipping-workspace .ship-order-panel>.admin-editor-heading{margin-bottom:10px}
+.newtic-shipment-summary{display:grid;gap:5px;padding:10px;background:var(--nt-active);color:#14583f;border-radius:8px;margin-bottom:9px;overflow-wrap:anywhere}
+.newtic-shipment-summary small{font-size:11px}
+.admin-app-active .newtic-inline-invoice{gap:10px}
+.admin-app-active .newtic-inline-invoice .invoice-item{padding:10px;border-color:var(--nt-line)}
+.admin-app-active .newtic-inline-invoice .invoice-item-head{flex-wrap:wrap}
+.admin-app-active .newtic-inline-invoice .invoice-order-identity{min-width:0}
+.admin-app-active .newtic-inline-invoice .invoice-amount{margin-left:auto;white-space:normal}
+.admin-app-active .newtic-inline-invoice .invoice-item-action{padding:0 8px}
+.admin-app-active .newtic-inline-invoice .invoice-item-action>summary{font-size:12px}
+.admin-app-active .newtic-inline-invoice .invoice-item-action[open]{padding-bottom:10px}
+.admin-app-active .newtic-inline-invoice .admin-form{gap:9px}
+.admin-app-active .newtic-inline-invoice .admin-form label{min-width:0}
+.admin-app-active .newtic-inline-invoice .invoice-status-line{grid-template-columns:minmax(0,1fr);gap:4px}
+.admin-app-active .newtic-inline-invoice .invoice-status-line strong{text-align:left}
+.admin-app-active .newtic-operation-workspace .newtic-detail-management{margin-bottom:14px}
+.admin-app-active .newtic-operation-workspace .newtic-desktop-process{padding:14px}
+.admin-app-active .newtic-operation-workspace :is(#order-items,#order-shipping,#order-invoice,#order-manage){scroll-margin-top:116px}
+.admin-app-active .newtic-operation-workspace .newtic-order-secondary>summary{font-size:13px}
+.newtic-inbox-priority{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 12px}
+.admin-app-active .newtic-inbox-priority a{display:flex;align-items:center;gap:8px;min-width:0;min-height:60px;padding:10px;background:#fff;color:var(--nt-ink);border:1px solid var(--nt-line);border-radius:11px;text-decoration:none;font:600 12px/1.4 "Plus Jakarta Sans",sans-serif}
+.admin-app-active .newtic-inbox-priority a[aria-current=page]{background:var(--nt-active);border-color:#cce7d2;color:var(--nt-primary)}
+.newtic-inbox-priority a>.admin-icon{width:20px;height:20px;flex:none;color:var(--nt-primary)}
+.newtic-inbox-priority a>span{overflow-wrap:anywhere;flex:1;min-width:0}
+.newtic-inbox-priority a>strong{border-radius:6px;background:var(--nt-lime);color:#28461d;padding:3px 6px;font-size:11px}
+.newtic-filter-disclosure>summary{justify-content:space-between}
+.newtic-filter-disclosure[open] .newtic-order-filter-actions{margin-top:10px}
+@media(max-width:1150px){.admin-app-active .newtic-operation-workspace .admin-order-detail-grid{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}.newtic-fulfillment-action{gap:7px}.newtic-fulfillment-action>.admin-icon{display:none}}
+@media(max-width:900px){
+ .admin-app-active .newtic-operation-workspace .admin-order-detail-grid{grid-template-columns:minmax(0,1fr)}
+ .admin-app-active .newtic-operation-workspace .admin-panel{padding:13px}
+ .admin-app-active .newtic-operation-workspace .newtic-detail-overview{padding:14px}
+ .admin-app-active .newtic-operation-workspace .newtic-detail-heading h1{font-size:clamp(18px,5vw,24px)}
+ .newtic-fulfillment-actions{gap:6px}
+ .admin-app-active .newtic-fulfillment-action{flex-direction:column;align-items:flex-start;padding:9px 7px;min-height:112px;gap:7px}
+ .newtic-action-symbol{width:34px;height:34px}
+ .newtic-action-symbol .admin-icon{width:19px;height:19px}
+ .newtic-fulfillment-action strong{font-size:11px}
+ .newtic-fulfillment-action small{font-size:10px}
+ .newtic-inbox-priority{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .admin-app-active .newtic-inbox-priority a{min-height:50px}
+ .admin-app-active .newtic-operation-workspace :is(#order-items,#order-shipping,#order-invoice,#order-manage){scroll-margin-top:135px}
+}
+@media(prefers-reduced-motion:reduce){.newtic-workspace-disclosure>summary>.admin-icon,.newtic-filter-disclosure>summary>.admin-icon{transition:none}}

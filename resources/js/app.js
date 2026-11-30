@@ -117,3 +117,4 @@ import './admin-signin.js';
 import './admin-operation-feedback.js';
 
 import './admin-invoice-workspace.js';
+import './admin-order-workspace.js';
