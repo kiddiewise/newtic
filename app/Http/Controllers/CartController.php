@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Product;
 use App\Support\ShoppingCart;
+use App\Support\CartShoppingReturn;
 use App\Support\PendingPaytrCart;
 use App\Support\CartCustomerPhotos;
 use App\Support\QuickCartSheet;
@@ -26,7 +27,9 @@ class CartController extends Controller
 
         $wishlistIds = WishlistController::ids($request);
 
-        return view('store.cart', compact('cart', 'wishlistIds', 'pendingPaytrOrder'));
+        $shoppingReturnUrl = CartShoppingReturn::destination($request);
+
+        return view('store.cart', compact('cart', 'wishlistIds', 'pendingPaytrOrder', 'shoppingReturnUrl'));
     }
 
     // Read-only recovery of the current session's cart. A lost mutation
