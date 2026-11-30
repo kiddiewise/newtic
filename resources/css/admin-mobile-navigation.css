@@ -28,7 +28,7 @@
   .admin-app-active .admin-mobile-nav-slider[hidden]{display:none!important}
   .admin-app-active .admin-mobile-nav-item{
     position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;
-    min-width:0;min-height:60px;border:0;background:transparent;border-radius:0;color:#718092;
+    min-width:0;min-height:60px;box-sizing:border-box;border:0;background:transparent;border-radius:0;color:#718092;
     font:400 11px/1.2 Montserrat,sans-serif;text-decoration:none;white-space:nowrap;cursor:pointer;padding:3px 1px;
   }
   .admin-app-active .admin-mobile-nav-item{transition:color .22s ease,transform .18s ease}
