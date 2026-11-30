@@ -27,6 +27,8 @@ final class AdminFoundation2026Test extends TestCase
         $this->get(route('admin.products.index'))->assertOk();
         $this->get(route('admin.shipping-operations.index'))->assertOk();
         if (getenv('NEWTIC_ADMIN_RENDER_FIXTURES')==='1') {
+            // The common TestCase stubs Vite; restore real compiled assets for browser fixtures.
+            $this->withVite();
             $directory=storage_path('app/admin-foundation-fixtures');
             if (!is_dir($directory)) mkdir($directory,0700,true);
             foreach (['dashboard'=>'admin.dashboard','orders'=>'admin.orders.index','invoices'=>'admin.invoices.index','products'=>'admin.products.index'] as $name=>$route) {
