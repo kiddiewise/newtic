@@ -1,0 +1,68 @@
+// Real Blade HTTP-response fixtures from a blank, synthetic Laravel test database.
+import assert from 'node:assert/strict';
+import {readFile,mkdir,stat} from 'node:fs/promises';
+import {resolve,extname,sep} from 'node:path';
+import {chromium} from 'playwright';
+const root=resolve('public'),fixtures=resolve('storage/app/admin-foundation-fixtures'),output=resolve('admin-foundation-audit');
+await mkdir(output,{recursive:true});
+const types={'.css':'text/css','.js':'text/javascript','.webp':'image/webp','.png':'image/png','.svg':'image/svg+xml','.woff2':'font/woff2','.json':'application/json','.webmanifest':'application/manifest+json'};
+const browser=await chromium.launch({headless:true});
+const context=await browser.newContext({reducedMotion:'reduce',viewport:{width:1440,height:960},serviceWorkers:'block'});
+await context.route('**/*',async route=>{
+ const req=route.request(),url=new URL(req.url());
+ if(req.method()!=='GET'||!['localhost','127.0.0.1'].includes(url.hostname))return route.abort();
+ if(/^\/fixture\/(dashboard|orders|invoices|products)$/.test(url.pathname)){
+   const body=await readFile(resolve(fixtures,url.pathname.split('/').pop()+'.html'));
+   return route.fulfill({contentType:'text/html; charset=utf-8',body});
+ }
+ const path=resolve(root,'.'+url.pathname);
+ if(!path.startsWith(root+sep)||!/^\/(build|assets|storage)\//.test(url.pathname))return route.fulfill({status:404,body:''});
+ try{if(!(await stat(path)).isFile())throw Error('not file');return route.fulfill({contentType:types[extname(path)]||'application/octet-stream',body:await readFile(path)});}catch{return route.fulfill({status:404,body:''});}
+});
+const page=await context.newPage();
+const report=[];
+try{
+ for(const name of ['dashboard','orders','invoices','products']){
+   await page.goto('http://localhost/fixture/'+name);
+   await page.locator('[data-newtic-admin-shell]').waitFor();
+   await page.waitForFunction(()=>getComputedStyle(document.body).getPropertyValue('--nt-primary').trim()==='#166c50');
+   for(const width of [320,360,390,768,1024,1440]){
+     await page.setViewportSize({width,height:width<901?820:960});
+     const result=await page.evaluate(()=>{
+       const visible=el=>!!el&&el.getClientRects().length>0&&getComputedStyle(el).display!=='none';
+       const nav=document.querySelector('.admin-mobile-nav');
+       const primary=document.querySelector('[data-admin-primary-nav]');
+       const header=document.querySelector('.admin-topbar');
+       const search=document.querySelector('.admin-global-search');
+       const rect=search.getBoundingClientRect();
+       const workspace=document.querySelector('.admin-workspace').getBoundingClientRect();
+       return {bodyWidth:document.documentElement.scrollWidth,viewport:innerWidth,workspaceRight:workspace.right,headerRight:header.getBoundingClientRect().right,searchLeft:rect.left,searchRight:rect.right,navVisible:visible(nav),navHeight:nav.getBoundingClientRect().height,primaryLinks:primary.querySelectorAll('a').length,desktopContext:visible(document.querySelector('.newtic-desktop-context')),background:getComputedStyle(document.body).backgroundColor,activeColor:getComputedStyle(document.querySelector('.admin-side-link.is-active')).backgroundColor};
+     });
+     assert.ok(result.workspaceRight<=width+1&&result.headerRight<=width+1,`${name} ${width} shell overflow: ${JSON.stringify(result)}`);
+     assert.ok(result.searchLeft>=-1&&result.searchRight<=width+1,`${name} ${width} search overflow`);
+     assert.equal(result.primaryLinks,4);
+     assert.equal(result.navVisible,width<=900);
+     assert.equal(result.desktopContext,width>900);
+     if(width<=900)assert.ok(Math.abs(result.navHeight-77)<=1,`${name} ${width} nav height changed: ${result.navHeight}`);
+     report.push({name,width,...result});
+     if([390,1440].includes(width))await page.screenshot({path:resolve(output,name+'-'+width+'.png'),fullPage:true});
+   }
+ }
+ await page.setViewportSize({width:1440,height:960});
+ await page.goto('http://localhost/fixture/dashboard');
+ await page.keyboard.press('Tab');
+ assert.equal(await page.evaluate(()=>document.activeElement.classList.contains('newtic-skip-link')),true);
+ await page.keyboard.press('Enter');
+ assert.equal(await page.evaluate(()=>document.activeElement.id),'admin-content');
+ await page.setViewportSize({width:390,height:820});
+ await page.locator('[data-admin-more-open]').click();
+ await page.locator('[data-admin-more-dialog][open]').waitFor();
+ const group=page.locator('[data-admin-more-dialog] .newtic-mobile-more-group').first();
+ assert.equal(await group.getAttribute('open'),'');
+ assert.ok(await group.getByText('Fatura Yönetimi',{exact:true}).isVisible());
+ assert.ok(await group.getByText('Kargo Operasyonları',{exact:true}).isVisible());
+ await page.keyboard.press('Escape');
+ await page.locator('[data-admin-more-dialog]').waitFor({state:'hidden'});
+ console.log(JSON.stringify(report,null,2));
+ console.log('PASS: real rendered Blade shell, responsive search and navigation, keyboard skip link and mobile More.');
+}finally{await browser.close();}

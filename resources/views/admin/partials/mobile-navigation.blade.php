@@ -9,7 +9,7 @@
   // Reuse the sidebar groups so mobile and desktop never drift apart.
   $mobileDirectRoutes = collect($mobileLinks)->pluck('route')->all();
   $mobileMoreGroups = collect($menuGroups)->map(fn($group)=>[
-    'label'=>$group['label'],
+    'label'=>$group['label'],'primary'=>$group['primary']??false,
     'items'=>collect($group['items'])->reject(fn($item)=>in_array($item['name'],$mobileDirectRoutes,true))->values(),
   ]);
   $mobileMoreActive = request()->routeIs('admin.dashboard')
@@ -56,7 +56,7 @@
       <a href="{{ route('home') }}" target="_blank" rel="noopener noreferrer" class="admin-mobile-more-link"><span class="admin-mobile-more-icon"><x-admin-icon name="external-link"/></span><span>Mağazayı görüntüle</span></a>
       @foreach($mobileMoreGroups as $group)
         @php($groupActive = $group['items']->contains(fn($item)=>request()->routeIs($item['active']) || ($item['name']==='admin.index' && request()->routeIs('admin.sections.*','admin.slides.*'))))
-        <details class="newtic-mobile-more-group" @if($groupActive || $group['label']==='Ürün & Sipariş Yönetimi') open @endif>
+        <details class="newtic-mobile-more-group" @if($groupActive || $group['primary']) open @endif>
           <summary>{{ $group['label'] }}<x-admin-icon name="arrow-right"/></summary>
           @foreach($group['items'] as $item)
             @php($active = request()->routeIs($item['active']) || ($item['name']==='admin.index' && request()->routeIs('admin.sections.*','admin.slides.*')))

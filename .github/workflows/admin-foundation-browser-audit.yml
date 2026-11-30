@@ -1,0 +1,53 @@
+name: Admin foundation browser audit
+on:
+  pull_request:
+    paths:
+      - 'resources/views/admin/layout.blade.php'
+      - 'resources/views/admin/partials/**'
+      - 'resources/css/admin-foundation-2026.css'
+      - 'resources/views/admin/dashboard.blade.php'
+      - 'tests/Feature/AdminFoundation2026Test.php'
+      - 'scripts/admin-foundation-browser-audit.mjs'
+      - '.github/workflows/admin-foundation-browser-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rendered-admin:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, pdo_sqlite, sqlite3, fileinfo, bcmath, gd
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install PHP and build the actual frontend
+        run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          cp .env.example .env
+          php artisan key:generate
+          touch database/database.sqlite
+          npm install --ignore-scripts
+          npm run build
+      - name: Render authenticated admin pages with synthetic test data
+        env:
+          NEWTIC_ADMIN_RENDER_FIXTURES: '1'
+        run: php artisan test --filter=AdminFoundation2026Test
+      - name: Install browser tooling
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Verify real rendered HTML at six widths
+        run: node scripts/admin-foundation-browser-audit.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: admin-foundation-audit
+          path: admin-foundation-audit/
+          if-no-files-found: warn
+          retention-days: 7

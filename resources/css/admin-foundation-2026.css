@@ -1,0 +1,143 @@
+/* Phase 1: authenticated NEWTIC admin only, loaded after the legacy layers. */
+.admin-body.admin-app-active{
+  --nt-canvas:#f3f5f1;--nt-surface:#fff;--nt-ink:#192b24;--nt-muted:#52645b;
+  --nt-line:#dfe6df;--nt-primary:#166c50;--nt-primary-hover:#10533e;
+  --nt-active:#e2f5e6;--nt-lime:#d9f7a9;--nt-focus:#16734f;
+  --nt-radius:16px;--nt-shadow:0 3px 14px rgb(29 57 42 / 4%);
+  --admin-ink:var(--nt-ink);--admin-muted:var(--nt-muted);--admin-line:var(--nt-line);
+  --admin-deep:var(--nt-ink);--admin-mint:var(--nt-primary);--admin-bg:var(--nt-canvas);
+  background:var(--nt-canvas);color:var(--nt-ink);font:400 13px/1.55 Montserrat,Arial,sans-serif;
+}
+.admin-app-active .newtic-skip-link{position:fixed;top:8px;left:8px;z-index:150;transform:translateY(-150%);padding:12px 18px;background:var(--nt-primary);color:#fff;border-radius:8px;text-decoration:none}
+.admin-app-active .newtic-skip-link:focus{transform:none}
+.admin-app-active .admin-sidebar{background:#fff;color:var(--nt-ink);border-right:1px solid var(--nt-line);box-shadow:none;min-height:0}
+.admin-app-active .admin-sidebar-brand{min-height:94px;padding:18px 20px!important;gap:4px!important;align-items:flex-start}
+.admin-app-active .admin-sidebar-logo-surface{padding:0;background:none;border:0;box-shadow:none;border-radius:0;min-height:0;width:auto}
+.admin-app-active .admin-sidebar-brand-logo{width:134px;height:38px;object-fit:contain}
+.admin-app-active .admin-sidebar-brand-caption{font-size:11px;color:var(--nt-muted);max-width:100%;overflow-wrap:anywhere;letter-spacing:0}
+.admin-app-active .admin-sidebar-scroll{padding:6px 12px 20px;scrollbar-color:#cbd8ce transparent}
+.admin-app-active .admin-sidebar-nav{gap:6px}
+.admin-app-active .admin-side-dashboard{margin:0 0 9px}
+.admin-app-active .newtic-nav-label{margin:8px 10px 6px;font:600 11px/1.4 "Plus Jakarta Sans",sans-serif;color:var(--nt-muted)}
+.admin-app-active .admin-nav-section{border:0;border-radius:10px}
+.admin-app-active .admin-nav-section[open]{background:transparent;border:0;box-shadow:none;padding:0 0 4px}
+.admin-app-active .admin-nav-section>summary{min-height:44px;padding:9px 10px;color:var(--nt-muted);font:600 12px/1.4 "Plus Jakarta Sans",sans-serif;letter-spacing:0;text-transform:none;border-radius:9px}
+.admin-app-active .admin-nav-section>summary:hover,.admin-app-active .admin-nav-section[open]>summary{background:#f3f5f1;color:var(--nt-ink)}
+.admin-app-active .admin-nav-section>summary .admin-icon{color:var(--nt-muted)}
+.admin-app-active .admin-nav-section-items{gap:3px;padding:3px 0}
+.admin-app-active .admin-nav-section:not(.newtic-nav-primary) .admin-nav-section-items{padding-left:6px}
+.admin-app-active .admin-side-link{min-height:44px;gap:10px;padding:9px 10px;font:500 12.5px/1.4 "Plus Jakarta Sans",sans-serif;color:#344b3f;border:1px solid transparent;border-radius:9px;box-shadow:none}
+.admin-app-active .admin-side-link .admin-icon{width:19px;height:19px;color:#53685d;opacity:1}
+.admin-app-active .admin-side-link:hover{background:#f3f5f1;border-color:transparent;color:var(--nt-ink)}
+.admin-app-active .admin-side-link.is-active{background:var(--nt-active);border-color:#cce7d2;box-shadow:none;color:#14583f;font-weight:700}
+.admin-app-active .admin-side-link.is-active .admin-icon{color:#166c50}
+.admin-app-active .admin-side-count{background:#e2f5e6;color:#14583f;border-radius:6px}
+.admin-app-active .admin-sidebar-bottom{background:#fff;border-top:1px solid var(--nt-line);padding:14px}
+.admin-app-active .admin-sidebar-user strong{color:var(--nt-ink);font-size:13px}
+.admin-app-active .admin-sidebar-user small{color:var(--nt-muted)}
+.admin-app-active :is(.admin-user-avatar,.admin-top-avatar){background:var(--nt-active);border:1px solid #cce7d2;color:#14583f}
+.admin-app-active .admin-sidebar-logout{color:var(--nt-muted);border-color:var(--nt-line);min-height:44px}
+.admin-app-active .admin-sidebar-logout:hover{background:#f3f5f1;color:var(--nt-ink)}
+.admin-app-active .admin-topbar{background:#fff;border-bottom:1px solid var(--nt-line);box-shadow:none;backdrop-filter:none;color:var(--nt-ink)}
+.admin-app-active .admin-topbar-inner{gap:16px}
+.admin-app-active .newtic-desktop-context{display:grid;gap:2px;min-width:0;flex:0 1 185px}
+.admin-app-active .newtic-desktop-context span{font-size:10px;color:var(--nt-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.admin-app-active .newtic-desktop-context strong{font:700 14px/1.35 "Plus Jakarta Sans",sans-serif;overflow-wrap:anywhere}
+.admin-app-active .admin-topbar-inner>.newtic-desktop-header-brand{display:none}
+.admin-app-active .admin-global-search{background:#f5f7f4;border:1px solid var(--nt-line);border-radius:10px;min-height:44px;max-width:480px}
+.admin-app-active .admin-global-search input{font:500 12px Montserrat,sans-serif;color:var(--nt-ink);min-width:0}
+.admin-app-active .admin-global-search input::placeholder{color:var(--nt-muted)}
+.admin-app-active .admin-global-search button,.admin-app-active .admin-global-search>.admin-icon{color:var(--nt-muted)}
+.admin-app-active .admin-global-search:focus-within{border-color:var(--nt-focus);box-shadow:0 0 0 2px #166c5018}
+.admin-app-active .admin-top-icon-link{background:#fff;color:#345244;border-color:var(--nt-line);width:42px;height:42px;border-radius:10px}
+.admin-app-active .admin-top-icon-link:hover{border-color:var(--nt-primary);color:var(--nt-primary)}
+.admin-app-active .admin-top-badge{background:#b42335;color:white}
+.admin-app-active .admin-order-sound-toggle{color:var(--nt-muted);min-height:42px;border-color:var(--nt-line)}
+.admin-app-active .admin-order-sound-toggle[aria-pressed=true]{background:var(--nt-active);color:var(--nt-primary);border-color:#cce7d2}
+.admin-app-active .admin-main{max-width:1600px;padding:24px clamp(18px,2.6vw,40px) 48px}
+.admin-app-active .admin-footer{color:var(--nt-muted);font-size:11px}
+.admin-app-active .admin-page-heading h1{font:700 clamp(24px,2.6vw,32px)/1.22 "Plus Jakarta Sans",sans-serif;letter-spacing:-.025em;color:var(--nt-ink)}
+.admin-app-active .admin-eyebrow{color:var(--nt-muted);font:600 10px/1.4 "Plus Jakarta Sans",sans-serif;letter-spacing:.075em}
+.admin-app-active .admin-page-heading p:not(.admin-eyebrow),.admin-app-active .admin-description{color:var(--nt-muted);font-size:12px;line-height:1.6}
+.admin-app-active :is(.admin-panel,.admin-kpi,.newtic-order-panel,.newtic-product-panel,.newtic-detail-overview){background:var(--nt-surface);border-color:var(--nt-line);border-radius:var(--nt-radius);box-shadow:var(--nt-shadow)}
+.admin-app-active .admin-panel-title h2,.admin-app-active .admin-panel>h2{font:700 17px/1.4 "Plus Jakarta Sans",sans-serif;color:var(--nt-ink);letter-spacing:-.015em}
+.admin-app-active :is(.admin-primary,.admin-secondary,.admin-danger){min-height:44px;border-radius:9px;font:600 12px/1.45 "Plus Jakarta Sans",sans-serif;box-shadow:none;white-space:normal;text-align:center}
+.admin-app-active .admin-primary{background:var(--nt-primary);color:#fff;border:1px solid var(--nt-primary)}
+.admin-app-active .admin-primary:hover{background:var(--nt-primary-hover);border-color:var(--nt-primary-hover)}
+.admin-app-active .admin-secondary{background:#fff;color:#245440;border:1px solid #cddbd0}
+.admin-app-active .admin-secondary:hover{background:var(--nt-active);border-color:#b9d8c0}
+.admin-app-active .admin-danger{background:#fff0ee;color:#a12835;border-color:#f2d4d6}
+.admin-app-active :is(.admin-primary,.admin-secondary,.admin-danger):disabled{opacity:.55;cursor:not-allowed}
+.admin-app-active .admin-form label{color:var(--nt-ink);font-weight:600}
+.admin-app-active .admin-form :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=range]),select,textarea){border-color:#ccd8cf;background:#f8faf7;color:var(--nt-ink);border-radius:9px;max-width:100%;min-width:0}
+.admin-app-active .admin-form :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=range]),select){min-height:44px}
+.admin-app-active .admin-form :is(input,select,textarea):focus{background:#fff;outline-color:var(--nt-focus)}
+.admin-app-active .admin-check input{accent-color:var(--nt-primary)}
+.admin-app-active :is(a,button,summary,input,select,textarea):focus-visible{outline:2px solid var(--nt-focus);outline-offset:3px}
+.admin-app-active .admin-alert-success{background:#e2f5e6;color:#14583f;border:1px solid #cce7d2}
+.admin-app-active .admin-alert-error{background:#fff0ee;color:#9b2731;border:1px solid #f2d4d6}
+.admin-app-active .admin-data-table th{background:#f3f5f1;color:#44594b;font-size:11px}
+.admin-app-active .admin-data-table td{color:#344b3f;border-bottom-color:var(--nt-line)}
+.admin-app-active .admin-data-table td strong{color:var(--nt-ink)}
+.admin-app-active :is(.newtic-product-add,.newtic-order-filter button,.newtic-product-filter button){background:var(--nt-primary);color:white;min-height:44px}
+.admin-app-active :is(.newtic-product-tabs a,.newtic-order-tabs a)[aria-current]{border-color:var(--nt-primary);color:var(--nt-primary)}
+.admin-app-active .newtic-order-row.is-unread{background:#eff8ee;box-shadow:inset 3px 0 var(--nt-primary)}
+.admin-app-active .invoice-workspace{--invoice-border:var(--nt-line);--invoice-muted:var(--nt-muted);--invoice-ink:var(--nt-ink)}
+.admin-app-active :is(.invoice-workspace-nav,.invoice-filter-list) a[aria-current=page]{background:var(--nt-active);border-color:#cce7d2;color:#14583f}
+.admin-app-active .invoice-workspace-nav strong{background:#dceadd}
+.admin-app-active .newtic-dashboard{color:var(--nt-ink)}
+.admin-app-active .newtic-dashboard .admin-panel{border-radius:var(--nt-radius);border-color:var(--nt-line);box-shadow:var(--nt-shadow);padding:20px}
+.admin-app-active .newtic-dashboard .admin-panel h2{color:var(--nt-ink);font-size:17px}
+.admin-app-active .newtic-dashboard .admin-action-grid{gap:9px}
+.admin-app-active .newtic-dashboard .admin-action-grid a{background:#f5f7f3;border:1px solid #e4e9e2;border-radius:12px;color:var(--nt-ink);font:600 12px/1.4 "Plus Jakarta Sans",sans-serif;min-height:100px;padding:12px 5px;justify-content:center}
+.admin-app-active .newtic-dashboard .admin-action-grid a:hover{background:var(--nt-active);border-color:#cce7d2}
+.admin-app-active .newtic-dashboard .admin-action-grid a.newtic-daily-primary{background:var(--nt-lime);border-color:#c8e59e;color:#28461d}
+.admin-app-active .newtic-dashboard .admin-action-grid a>span{width:42px;height:42px;background:#e2f5e6;color:#166c50;border-radius:10px}
+.admin-app-active .newtic-dashboard .admin-action-grid a>span.is-blue{background:#e6effb;color:#345d96}
+.admin-app-active .newtic-dashboard .admin-action-grid a>span.is-purple{background:#eee9fa;color:#634797}
+.admin-app-active .newtic-dashboard .admin-action-grid a>span.is-orange{background:#fff0d8;color:#86580c}
+.admin-app-active .newtic-dashboard .admin-action-grid a.newtic-daily-primary>span{background:#c3e78b;color:#28461d}
+.admin-app-active .newtic-dashboard-revenue{background:var(--nt-lime);color:#263d20;border:1px solid #c8e59e;border-radius:var(--nt-radius);padding:24px;min-width:0}
+.admin-app-active .newtic-dashboard-revenue span,.admin-app-active .newtic-dashboard-revenue small{color:#38552a;font-size:12px}
+.admin-app-active .newtic-dashboard-revenue strong{font-size:clamp(25px,3.4vw,38px);letter-spacing:-.035em}
+.admin-app-active .newtic-dashboard-revenue-visual{color:#38552a}
+.admin-app-active .newtic-dashboard-live{border-color:var(--nt-line);border-radius:var(--nt-radius);color:var(--nt-ink)}
+.admin-app-active .newtic-dashboard .admin-kpi{border-radius:var(--nt-radius);border-color:var(--nt-line);padding:16px}
+.admin-app-active .newtic-dashboard .admin-kpi-icon{background:var(--nt-active);color:var(--nt-primary)}
+.admin-app-active .newtic-dashboard .admin-kpi>strong{color:var(--nt-ink);font-variant-numeric:tabular-nums}
+.admin-app-active .newtic-dashboard .admin-kpi-label{color:var(--nt-muted);font-size:12px;font-weight:500}
+.admin-app-active .newtic-dashboard .admin-chart-bar{background:var(--nt-primary)}
+.admin-app-active .newtic-dashboard-store-link,.admin-app-active .admin-text-link{color:var(--nt-primary)}
+@media(min-width:901px){
+  .admin-app-active .admin-app-shell{grid-template-columns:232px minmax(0,1fr)}
+  .admin-app-active .admin-topbar{padding:0 clamp(18px,2.6vw,40px);min-height:72px}
+  .admin-app-active .admin-topbar-inner{min-height:72px}
+}
+@media(min-width:901px) and (max-width:1150px){
+  .admin-app-active .admin-app-shell{grid-template-columns:218px minmax(0,1fr)}
+  .admin-app-active .newtic-desktop-context{flex-basis:130px}
+  .admin-app-active .admin-top-actions{gap:6px}
+  .admin-app-active .admin-order-sound-toggle span{display:none}
+  .admin-app-active .admin-dashboard-actions-first .admin-action-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:900px){
+  .admin-app-active .newtic-desktop-context{display:none}
+  .admin-app-active .admin-workspace .admin-topbar-inner>.admin-global-search{background:#f5f7f4;border-color:var(--nt-line)}
+  .admin-app-active .admin-workspace>.admin-main{padding:16px max(12px,env(safe-area-inset-right,0px)) 36px max(12px,env(safe-area-inset-left,0px))}
+  .admin-app-active .newtic-mobile-header-logout button{color:var(--nt-primary)}
+  .admin-app-active .admin-mobile-nav{background:#fff;border-top-color:var(--nt-line);box-shadow:0 -3px 14px rgb(29 57 42 / 5%)}
+  .admin-app-active .admin-mobile-nav-slider{background:var(--nt-primary)}
+  .admin-app-active .admin-mobile-nav-item{color:#52645b}
+  .admin-app-active .admin-mobile-nav:not(.is-motion-ready) .admin-mobile-nav-item.is-active,.admin-app-active .admin-mobile-nav-item.is-motion-selected{color:var(--nt-primary);font-weight:600}
+  .admin-app-active .admin-mobile-nav-item.is-motion-selected .admin-mobile-nav-icon{background:var(--nt-active);border-radius:9px;width:38px}
+  .admin-app-active .admin-mobile-more[open]{background:white;color:var(--nt-ink)}
+  .admin-app-active .admin-mobile-more-header h2,.admin-app-active .admin-mobile-more-close{color:var(--nt-ink)}
+  .admin-app-active .admin-mobile-more-link.is-active{background:var(--nt-active);color:var(--nt-primary);border-radius:9px}
+  .admin-app-active .newtic-mobile-more-group>summary{color:var(--nt-ink);font-weight:600}
+  .admin-app-active .newtic-dashboard .admin-panel{padding:14px}
+  .admin-app-active .newtic-dashboard .admin-action-grid a{min-height:86px;font-size:11px}
+  .admin-app-active .newtic-dashboard-revenue{padding:16px}
+  .admin-app-active .newtic-dashboard .admin-kpi{padding:13px}
+  .admin-app-active .admin-form :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=range]),select,textarea){font-size:16px}
+}
+@media(prefers-reduced-motion:reduce){.admin-app-active :is(.admin-side-link,.admin-nav-group-arrow,.admin-primary,.admin-secondary,.admin-mobile-nav-item){transition:none}}

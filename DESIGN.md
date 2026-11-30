@@ -17,3 +17,6 @@ Default motion: 120–200 ms micro-feedback; 180–260 ms selections; 220–320 
 
 ## Acceptance
 Before changing UI, record surface, user task, current screenshot, existing tokens, and unchanged behaviors. For changed surfaces capture before/after and loading/error states using synthetic data. Verify touch, keyboard, small screen, desktop, reduced motion, and no regression. Design scores are rubric-based observations, not proof of correctness. See newtic-quality-control.
+
+## Admin 2026 foundation — phase 1
+Authenticated admin only: warm near-white canvas #f3f5f1, white surfaces, dark ink #192b24, muted ink #52645b, emerald primary #166c50, mint active #e2f5e6, lime spotlight #d9f7a9. Use color sparingly for priority and genuine status; no merchant storefront changes. Maintain semantic focus, 44px targets and reduced motion. Daily operations are permanently visible in the desktop menu; secondary work is grouped and collapsible. Mobile retains its four existing navigation destinations, with shipping and invoices exposed first in More. Reuse the same routes, permission checks and persisted order/financial states. Phase 1 establishes shared surfaces, typography, forms, buttons, navigation and dashboard visual hierarchy. Order detail workflow, invoice/shipping action consolidation and product/editor layouts remain phase 2/3.
