@@ -11,7 +11,7 @@ const context=await browser.newContext({reducedMotion:'reduce',viewport:{width:1
 await context.route('**/*',async route=>{
  const req=route.request(),url=new URL(req.url());
  if(req.method()!=='GET'||!['localhost','127.0.0.1'].includes(url.hostname))return route.abort();
- if(/^\/fixture\/(dashboard|orders|invoices|products|order-detail|live-order-detail|product-editor|category-tree|analytics|blog-editor|brand-settings|shipping-settings|announcements)$/.test(url.pathname)){
+ if(/^\/fixture\/(dashboard|orders|invoices|products|order-detail|live-order-detail|product-editor|category-tree|analytics|blog-editor|brand-settings|shipping-settings|announcements|footer-editor|footer-store)$/.test(url.pathname)){
    const body=await readFile(resolve(fixtures,url.pathname.split('/').pop()+'.html'));
    return route.fulfill({contentType:'text/html; charset=utf-8',body});
  }
@@ -22,12 +22,13 @@ await context.route('**/*',async route=>{
 const page=await context.newPage();
 const report=[];
 try{
- for(const name of ['dashboard','orders','invoices','products','order-detail','live-order-detail','product-editor','category-tree','analytics','blog-editor','brand-settings','shipping-settings','announcements']){
+ for(const name of ['dashboard','orders','invoices','products','order-detail','live-order-detail','product-editor','category-tree','analytics','blog-editor','brand-settings','shipping-settings','announcements','footer-editor']){
    await page.goto('http://localhost/fixture/'+name);
    await page.locator('[data-newtic-admin-shell]').waitFor();
    await page.waitForFunction(()=>getComputedStyle(document.body).getPropertyValue('--nt-primary').trim()==='#166c50');
    for(const width of [320,360,390,768,1024,1440]){
      await page.setViewportSize({width,height:width<901?820:960});
+     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
      const result=await page.evaluate(()=>{
        const visible=el=>!!el&&el.getClientRects().length>0&&getComputedStyle(el).display!=='none';
        const nav=document.querySelector('.admin-mobile-nav');
@@ -86,9 +87,47 @@ try{
        await page.locator('#category-tree-query').fill('');
      }
      if(name==='analytics')assert.ok((await page.locator('.analytics-summary .analytics-kpi').first().textContent()).includes('Doğrulanmış ciro'));
+     if(name==='footer-editor'){
+       const groups=page.locator('[data-footer-groups]');
+       const before=await groups.locator('[data-footer-group]').count();
+       await page.locator('[data-footer-add-group]').click();
+       const group=groups.locator('[data-footer-group]').last();
+       await group.locator('[data-group-field="title"]').fill('Yeni grup');
+       await group.locator('[data-footer-add-link]').click();
+       await group.locator('[data-footer-add-link]').click();
+       const links=group.locator('[data-footer-link]');
+       await links.first().locator('[data-link-field="target"]').selectOption('url');
+       await links.first().locator('[data-link-field="url"]').fill('/sayfa/ornek');
+       await links.first().locator('[data-footer-move="1"]').click();
+       assert.equal(await links.last().locator('[data-link-field="url"]').inputValue(),'/sayfa/ornek');
+       assert.equal(await links.last().locator('[data-link-field="target"]').getAttribute('name'),'groups['+before+'][links][1][target]');
+       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'footer editor expanded overflow');
+       await links.last().locator('[data-footer-remove-link]').click();
+       page.once('dialog',dialog=>dialog.accept());
+       await group.locator('[data-footer-remove-group]').click();
+       assert.equal(await groups.locator('[data-footer-group]').count(),before);
+       for(const title of ['Visa','Mastercard','TROY']){
+         const logo=page.locator('.footer-editor-mark img[alt="'+title+'"]');
+         await logo.scrollIntoViewIfNeeded();
+         await logo.evaluate(img=>img.decode());
+         assert.ok(await logo.evaluate(img=>img.complete&&img.naturalWidth>0));
+       }
+     }
      report.push({name,width,...result});
      if([390,1440].includes(width))await page.screenshot({path:resolve(output,name+'-'+width+'.png'),fullPage:true});
    }
+ }
+ await page.goto('http://localhost/fixture/footer-store');
+ for(const width of [320,360,390,768,1024,1440]){
+   await page.setViewportSize({width,height:900});
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   const footer=page.locator('#store-footer');
+   await footer.scrollIntoViewIfNeeded();
+   assert.ok(await footer.getByText('Özel bağlantılar',{exact:true}).isVisible());
+   assert.ok(await footer.locator('a[href$="/sayfa/ornek"]').isVisible());
+   assert.equal(await footer.locator('img[alt="Visa"]').count(),0);
+   assert.ok(await footer.locator('[data-open-cookie-preferences]').isVisible());
+   assert.ok(await footer.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'store footer overflow at '+width);
  }
  await page.setViewportSize({width:1440,height:960});
  await page.goto('http://localhost/fixture/dashboard');

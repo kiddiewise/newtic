@@ -50,7 +50,29 @@ final class FooterMarkController extends Controller
             throw $exception;
         }
 
-        return redirect()->route('admin.legal.index')->with('success', 'İzinli görsel footer alanına eklendi.');
+        return $this->backToEditor()->with('success', 'İzinli görsel footer alanına eklendi.');
+    }
+
+    private function backToEditor(): RedirectResponse
+    {
+        return request()->input('return_view')==='footer'
+            ? redirect()->route('admin.footer.index')->withFragment('footer-marks')
+            : redirect()->route('admin.legal.index');
+    }
+
+    public function update(Request $request, MerchantFooterMark $footerMark): RedirectResponse
+    {
+        $data=$request->validate([
+            'title'=>['required','string','max:100'],
+            'sort_order'=>['required','integer','between:0,9999'],
+            'is_active'=>['required','boolean'],
+            'verification_url'=>['nullable','url','starts_with:https://','max:500'],
+            'authorization_confirmed'=>['required_if:is_active,1','nullable','accepted'],
+        ]);
+        if(in_array($footerMark->type,['trust','app'],true)&&blank($data['verification_url']??null))
+            return back()->withErrors(['verification_url'=>'Resmi doğrulama bağlantısı gereklidir.']);
+        $footerMark->update(['title'=>$data['title'],'sort_order'=>$data['sort_order'],'is_active'=>(bool)$data['is_active'],'verification_url'=>$data['verification_url']??null,'use_authorized'=>$request->boolean('authorization_confirmed')]);
+        return $this->backToEditor()->with('success','Footer görseli güncellendi.');
     }
 
     public function destroy(MerchantFooterMark $footerMark): RedirectResponse
@@ -61,6 +83,6 @@ final class FooterMarkController extends Controller
             Storage::disk('public')->delete(substr($path, strlen('storage/')));
         }
 
-        return redirect()->route('admin.legal.index')->with('success', 'Footer görseli kaldırıldı.');
+        return $this->backToEditor()->with('success', 'Footer görseli kaldırıldı.');
     }
 }

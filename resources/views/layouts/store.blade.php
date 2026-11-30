@@ -245,48 +245,25 @@
       && $merchantLegal->show_paytr_disclosure
       && \App\Models\PaytrSetting::query()->where('is_enabled', true)->first()?->hasCredentials();
 @endphp
-<footer class="site-footer legal-site-footer">
-  <div class="container legal-footer-primary">
-    <div class="legal-footer-brand-col">
-      <a class="footer-brandmark" href="{{ route('home') }}" aria-label="{{ $storeName }} ana sayfa">
-        <img class="store-logo store-logo-footer" src="{{ asset($shopAppearance->desktopLogo()) }}" alt="{{ $storeName }} logosu" width="170" height="43" loading="lazy">
-      </a>
-      <p>{{ $storeDescription }}</p>
+@php
+  $footerConfig=\App\Models\MerchantFooterSetting::current();
+  $footerSocial=$footerConfig['social']??$megaMenuSettings->only(['instagram_url','youtube_url','facebook_url','x_url']);
+  $footerGroups=\App\Models\MerchantFooterSetting::publicGroups($footerConfig,$publishedLegalPages);
+  $footerBlocks=collect(array_merge([['kind'=>'brand','position'=>$footerConfig['brand_position']],['kind'=>'service','position'=>$footerConfig['service_position']]],array_map(fn($g)=>['kind'=>'group']+$g,$footerGroups)))->sortBy('position');
+@endphp
+<footer id="store-footer" @class(['site-footer legal-site-footer managed-site-footer','has-footer-bg'=>$footerConfig['background'],'has-footer-text'=>$footerConfig['text_color'],'has-footer-heading'=>$footerConfig['heading_color'],'has-custom-columns'=>$footerBlocks->count()!==5]) style="@if($footerConfig['background']) --footer-bg:{{ $footerConfig['background'] }};@endif @if($footerConfig['text_color']) --footer-text:{{ $footerConfig['text_color'] }};@endif @if($footerConfig['heading_color']) --footer-heading:{{ $footerConfig['heading_color'] }};@endif">
+  <div class="container legal-footer-primary" style="--footer-columns:{{ min(5,max(1,$footerBlocks->count())) }}">
+    @foreach($footerBlocks as $block)
+      @if($block['kind']==='brand')
+        <div class="legal-footer-brand-col">
+      @if($footerConfig['logo_visible'])<a class="footer-brandmark" href="{{ route('home') }}" aria-label="{{ $storeName }} ana sayfa">
+        <img class="store-logo store-logo-footer" src="{{ asset($footerConfig['logo_path'] ?: $shopAppearance->desktopLogo()) }}" alt="{{ $storeName }} logosu" width="{{ $footerConfig['logo_width'] }}" style="width:{{ (int)$footerConfig['logo_width'] }}px;max-width:100%;height:auto" height="43" loading="lazy">
+      </a>@endif
+      <p>{{ $footerConfig['brand_description'] ?? $storeDescription }}</p>
     </div>
-
-    <div class="legal-footer-col">
-      <strong>Kurumsal</strong>
-      @foreach(['hakkimizda','iletisim','islem-rehberi','uyelik-sozlesmesi'] as $slug)
-        @if(isset($publishedLegalPages[$slug]))
-          <a href="{{ route('legal.show',$slug) }}">{{ $publishedLegalPages[$slug]->title }}</a>
-        @endif
-      @endforeach
-      <a href="{{ route('search') }}">Tüm ürünler</a>
-      <a href="{{ route('blog.index') }}">Blog & Rehber</a>
-    </div>
-
-    <div class="legal-footer-col">
-      <strong>Yardım Merkezi</strong>
-      @foreach(['on-bilgilendirme-formu','mesafeli-satis-sozlesmesi','teslimat-ve-iade'] as $slug)
-        @if(isset($publishedLegalPages[$slug]))
-          <a href="{{ route('legal.show',$slug) }}">{{ $publishedLegalPages[$slug]->title }}</a>
-        @endif
-      @endforeach
-      <a href="{{ route('account.index') }}">Siparişlerim</a>
-    </div>
-
-    <div class="legal-footer-col">
-      <strong>Gizlilik & KVKK</strong>
-      @foreach(['kvkk-aydinlatma','gizlilik-politikasi','cerez-politikasi'] as $slug)
-        @if(isset($publishedLegalPages[$slug]))
-          <a href="{{ route('legal.show',$slug) }}">{{ $publishedLegalPages[$slug]->title }}</a>
-        @endif
-      @endforeach
-      <button class="legal-cookie-open" type="button" data-open-cookie-preferences>Çerez tercihleri</button>
-    </div>
-
-    <div class="legal-footer-col legal-footer-service">
-      <strong>Müşteri Hizmetleri</strong>
+      @elseif($block['kind']==='service')
+        <div class="legal-footer-col legal-footer-service">
+      <strong>{{ $footerConfig['service_title'] }}</strong>
       @if($merchantLegal->contact_phone)
         <a class="legal-footer-phone" href="tel:{{ preg_replace('/[^0-9+]/','',$merchantLegal->contact_phone) }}">{{ $merchantLegal->contact_phone }}</a>
       @endif
@@ -299,11 +276,19 @@
       @if($merchantLegal->mersis_number)<small>MERSİS: {{ $merchantLegal->mersis_number }}</small>@endif
       @if($merchantLegal->kep_address)<small>KEP: {{ $merchantLegal->kep_address }}</small>@endif
     </div>
+      @else
+        <div class="legal-footer-col"><strong>{{ $block['title'] }}</strong>
+          @foreach($block['links'] as $link)
+            @if($link['target']==='cookie')<button class="legal-cookie-open" type="button" data-open-cookie-preferences>{{ $link['label'] }}</button>
+            @else<a href="{{ $link['url'] }}">{{ $link['label'] }}</a>@endif
+          @endforeach
+        </div>
+      @endif
+    @endforeach
   </div>
-
   <div class="container legal-footer-secondary">
     <div class="legal-footer-trust">
-      <strong>Ödeme Yöntemleri</strong>
+      <strong>{{ $footerConfig['payment_title'] }}</strong>
       @if($livePaytr)
         <div class="legal-footer-brand-badges" aria-label="Kartlı ödeme">
           @forelse($merchantPaymentMarks as $mark)
@@ -320,12 +305,12 @@
           <a href="https://www.paytr.com/" target="_blank" rel="noopener noreferrer">PAYTR</a>
         </p>
       @else
-        <p>Etkin ödeme seçenekleri siparişin ödeme adımında gösterilir.</p>
+        <p>{{ $footerConfig['payment_text'] }}</p>
       @endif
     </div>
     <div class="legal-footer-trust">
       @if($merchantTrustMarks->isNotEmpty())
-        <strong>Doğrulanabilir işaretler</strong>
+        <strong>{{ $footerConfig['trust_title'] }}</strong>
         <div class="legal-footer-brand-badges legal-footer-trust-marks">
           @foreach($merchantTrustMarks as $mark)
             <a class="legal-footer-mark" href="{{ $mark->verification_url }}" target="_blank" rel="noopener noreferrer">
@@ -333,19 +318,20 @@
             </a>
           @endforeach
         </div>
-      @elseif($megaMenuSettings->instagram_url || $megaMenuSettings->youtube_url || $megaMenuSettings->facebook_url || $megaMenuSettings->x_url)
-        <strong>Bizi Takip Edin</strong>
       @endif
-      @if($megaMenuSettings->instagram_url || $megaMenuSettings->youtube_url || $megaMenuSettings->facebook_url || $megaMenuSettings->x_url)
+      @if($footerSocial['instagram_url'] || $footerSocial['youtube_url'] || $footerSocial['facebook_url'] || $footerSocial['x_url'])
+        <strong>{{ $footerConfig['social_title'] }}</strong>
+      @endif
+      @if($footerSocial['instagram_url'] || $footerSocial['youtube_url'] || $footerSocial['facebook_url'] || $footerSocial['x_url'])
       <div class="legal-footer-social" aria-label="Sosyal medya">
-        @if($megaMenuSettings->instagram_url)<a class="footer-social-icon" data-footer-social="instagram" href="{{ $megaMenuSettings->instagram_url }}" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg></a>@endif
-        @if($megaMenuSettings->youtube_url)<a class="footer-social-icon" data-footer-social="youtube" href="{{ $megaMenuSettings->youtube_url }}" target="_blank" rel="noopener noreferrer" aria-label="YouTube" title="YouTube"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M23 7a3 3 0 0 0-2.1-2.2C19 4.3 12 4.3 12 4.3s-7 0-8.9.5A3 3 0 0 0 1 7a31 31 0 0 0 0 10 3 3 0 0 0 2.1 2.2c1.9.5 8.9.5 8.9.5s7 0 8.9-.5A3 3 0 0 0 23 17a31 31 0 0 0 0-10Z"/><path fill="#fff" d="m9.7 8.5 6 3.5-6 3.5Z"/></svg></a>@endif
-        @if($megaMenuSettings->facebook_url)<a class="footer-social-icon" data-footer-social="facebook" href="{{ $megaMenuSettings->facebook_url }}" target="_blank" rel="noopener noreferrer" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M24 12a12 12 0 1 0-13.875 11.854v-8.387H7.078V12h3.047V9.356c0-3.007 1.792-4.67 4.533-4.67 1.313 0 2.686.235 2.686.235v2.953h-1.513c-1.49 0-1.956.925-1.956 1.874V12h3.328l-.532 3.467h-2.796v8.387A12 12 0 0 0 24 12Z"/></svg></a>@endif
-        @if($megaMenuSettings->x_url)<a class="footer-social-icon" data-footer-social="x" href="{{ $megaMenuSettings->x_url }}" target="_blank" rel="noopener noreferrer" aria-label="X (Twitter)" title="X (Twitter)"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.64 7.584H.47l8.6-9.835L0 1.154h7.594l5.243 6.932 6.064-6.933Zm-1.29 19.49h2.039L6.488 3.24H4.3l13.31 17.403Z"/></svg></a>@endif
+        @if($footerSocial['instagram_url'])<a class="footer-social-icon" data-footer-social="instagram" href="{{ $footerSocial['instagram_url'] }}" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg></a>@endif
+        @if($footerSocial['youtube_url'])<a class="footer-social-icon" data-footer-social="youtube" href="{{ $footerSocial['youtube_url'] }}" target="_blank" rel="noopener noreferrer" aria-label="YouTube" title="YouTube"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M23 7a3 3 0 0 0-2.1-2.2C19 4.3 12 4.3 12 4.3s-7 0-8.9.5A3 3 0 0 0 1 7a31 31 0 0 0 0 10 3 3 0 0 0 2.1 2.2c1.9.5 8.9.5 8.9.5s7 0 8.9-.5A3 3 0 0 0 23 17a31 31 0 0 0 0-10Z"/><path fill="#fff" d="m9.7 8.5 6 3.5-6 3.5Z"/></svg></a>@endif
+        @if($footerSocial['facebook_url'])<a class="footer-social-icon" data-footer-social="facebook" href="{{ $footerSocial['facebook_url'] }}" target="_blank" rel="noopener noreferrer" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M24 12a12 12 0 1 0-13.875 11.854v-8.387H7.078V12h3.047V9.356c0-3.007 1.792-4.67 4.533-4.67 1.313 0 2.686.235 2.686.235v2.953h-1.513c-1.49 0-1.956.925-1.956 1.874V12h3.328l-.532 3.467h-2.796v8.387A12 12 0 0 0 24 12Z"/></svg></a>@endif
+        @if($footerSocial['x_url'])<a class="footer-social-icon" data-footer-social="x" href="{{ $footerSocial['x_url'] }}" target="_blank" rel="noopener noreferrer" aria-label="X (Twitter)" title="X (Twitter)"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.64 7.584H.47l8.6-9.835L0 1.154h7.594l5.243 6.932 6.064-6.933Zm-1.29 19.49h2.039L6.488 3.24H4.3l13.31 17.403Z"/></svg></a>@endif
       </div>
       @endif
       @if($merchantAppMarks->isNotEmpty())
-        <div class="legal-footer-app-links" aria-label="Resmi mobil uygulamalar">
+        <strong>{{ $footerConfig['app_title'] }}</strong><div class="legal-footer-app-links" aria-label="Resmi mobil uygulamalar">
           @foreach($merchantAppMarks as $mark)
             <a class="legal-footer-mark" href="{{ $mark->verification_url }}" target="_blank" rel="noopener noreferrer">
               <img src="{{ asset($mark->image_path) }}" alt="{{ $mark->title }}" width="125" height="44" loading="lazy">
@@ -355,7 +341,8 @@
       @endif
     </div>
   </div>
-  <div class="container footer-bottom legal-footer-bottom">© {{ date('Y') }} {{ $storeName }} · Tüm hakları saklıdır · NEWTIC</div>
+
+  <div class="container footer-bottom legal-footer-bottom">{{ $footerConfig['copyright'] ?? ('© '.date('Y').' '.$storeName.' · Tüm hakları saklıdır · NEWTIC') }}</div>
 </footer>
 @include('store.partials.cookie-preferences')
 

@@ -112,3 +112,10 @@
   .admin-app-active .newtic-editor-disclosure-body .admin-settings-grid>*{grid-column:1/-1;min-width:0}
   .admin-app-active .newtic-editor-disclosure-body .admin-form-actions{flex-wrap:wrap}
 }
+
+/* Keep the native date editor's internal flex track inside its field at 320px. */
+@media(max-width:900px){
+ .admin-app-active .newtic-editor-disclosure-body input[type=datetime-local]{display:block;width:100%;min-width:0;max-width:100%;font-size:16px}
+ .admin-app-active .newtic-editor-disclosure-body input[type=datetime-local]::-webkit-datetime-edit{min-width:0;padding-inline:0}
+ .admin-app-active .newtic-editor-disclosure-body input[type=datetime-local]::-webkit-calendar-picker-indicator{margin-inline:0;padding-inline:2px;flex-shrink:0}
+}

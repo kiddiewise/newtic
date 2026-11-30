@@ -42,8 +42,8 @@
   </form>
 </div>
 <section class="admin-panel" id="footer-isaretleri">
-  <div class="admin-panel-title"><h2>Ödeme, güven ve uygulama görselleri</h2></div>
-  <p class="admin-description">Visa, Mastercard, TROY, PAYTR, TR GO veya meslek derneği logolarını yalnızca kullanım yetkin varsa ekle. Gerçek bir sertifika, üyelik veya aktif ödeme hizmeti olmadan görsel gösterme. Yeni mağazalarda hiçbiri varsayılan olarak yüklenmez.</p>
+  <div class="admin-panel-title"><h2>Ödeme, güven ve uygulama görselleri</h2><a class="admin-secondary" href="{{ route('admin.footer.index') }}#footer-marks">Footer yönetimini aç</a></div>
+  <p class="admin-description">Visa, Mastercard, TROY, PAYTR, TR GO veya meslek derneği logolarını yalnızca kullanım yetkin varsa ekle. Gerçek bir sertifika, üyelik veya aktif ödeme hizmeti olmadan görsel gösterme. Visa, Mastercard ve TROY hazır ancak kapalı olarak gelir; kullanım yetkisi ve aktif ödeme hizmeti olmadan gösterilmez.</p>
   <form method="POST" action="{{ route('admin.legal.marks.store') }}" enctype="multipart/form-data" class="admin-form admin-settings-grid">
     @csrf
     <label>Görsel türü

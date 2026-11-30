@@ -54,6 +54,7 @@ Route::get('/blog/{slug}', [BlogController::class, 'show'])->name('blog.show');
 Route::get('/kurumsal/{slug}', [LegalPageController::class, 'show'])
     ->whereIn('slug', array_keys(\App\Models\MerchantLegalPage::LABELS))
     ->name('legal.show');
+Route::get('/sayfa/{slug}', [\App\Http\Controllers\Admin\FooterController::class,'show'])->where('slug','[a-z0-9-]+')->name('content.show');
 Route::get('/robots.txt', [SeoSitemapController::class, 'robots'])->name('seo.robots');
 Route::get('/sitemap.xml', [SeoSitemapController::class, 'index'])->name('seo.sitemap');
 Route::get('/sitemap/pages.xml', [SeoSitemapController::class, 'pages'])->name('seo.sitemap.pages');
@@ -201,6 +202,12 @@ Route::post('/admin/logout', [AdminAuthController::class, 'logout'])
     ->middleware('auth')->name('admin.logout');
 
 Route::prefix('admin')->name('admin.')->middleware(['auth', EnsureUserIsAdmin::class])->group(function () {
+    Route::get('/footer', [\App\Http\Controllers\Admin\FooterController::class,'index'])->name('footer.index');
+    Route::patch('/footer', [\App\Http\Controllers\Admin\FooterController::class,'save'])->name('footer.save');
+    Route::post('/footer/sayfalar', [\App\Http\Controllers\Admin\FooterController::class,'createPage'])->name('footer.pages.store');
+    Route::patch('/footer/sayfalar/{page}', [\App\Http\Controllers\Admin\FooterController::class,'updatePage'])->name('footer.pages.update');
+    Route::delete('/footer/sayfalar/{page}', [\App\Http\Controllers\Admin\FooterController::class,'deletePage'])->name('footer.pages.destroy');
+    Route::patch('/footer/gorseller/{footerMark}', [FooterMarkController::class,'update'])->name('footer.marks.update');
     Route::get('/yasal-sayfalar', [LegalSettingsController::class, 'index'])->name('legal.index');
     Route::post('/yasal-sayfalar/footer-gorseli', [FooterMarkController::class, 'store'])
         ->middleware('throttle:10,1')->name('legal.marks.store');

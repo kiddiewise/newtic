@@ -111,6 +111,13 @@ final class SeoMetadata
                 $description = Str::limit(trim((string) $legalPage->body), 160, '');
                 $canonical = self::url($request, 'kurumsal/'.$legalPage->slug);
             }
+        } elseif ($route === 'content.show') {
+            $content=\App\Models\MerchantContentPage::query()->where('slug',(string)$request->route('slug'))->where('is_published',true)->first();
+            if($content){
+                $title=$content->title.' | '.$suffix;
+                $description=Str::limit(trim($content->body),160,'');
+                $canonical=self::url($request,'sayfa/'.$content->slug);
+            }
         } elseif ($route === 'blog.index') {
             $title = 'Blog & Rehber | '.$suffix;
             $description = 'Rehberler, ürün ipuçları ve faydalı bilgiler. '.$description;

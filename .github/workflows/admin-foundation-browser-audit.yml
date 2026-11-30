@@ -3,6 +3,12 @@ on:
   pull_request:
     paths:
       - 'resources/views/admin/layout.blade.php'
+      - 'resources/views/admin/footer*/**'
+      - 'resources/views/admin/footer-management.blade.php'
+      - 'resources/views/layouts/store.blade.php'
+      - 'resources/js/admin-footer-editor.js'
+      - 'resources/css/admin-footer-editor.css'
+      - 'tests/Feature/FooterManagementTest.php'
       - 'resources/views/admin/partials/**'
       - 'resources/css/admin-foundation-2026.css'
       - 'resources/views/admin/dashboard.blade.php'
@@ -54,7 +60,7 @@ jobs:
       - name: Render authenticated admin pages with synthetic test data
         env:
           NEWTIC_ADMIN_RENDER_FIXTURES: '1'
-        run: php artisan test --filter='AdminFoundation2026Test|AdminOrderWorkspace2026Test|AdminSupportWorkspace2026Test'
+        run: php artisan test --filter='AdminFoundation2026Test|AdminOrderWorkspace2026Test|AdminSupportWorkspace2026Test|FooterManagementTest'
       - name: Install browser tooling
         run: |
           npm install --no-save --ignore-scripts playwright@1.56.1
