@@ -20,3 +20,8 @@ No rendered screenshots, real devices, performance measurements, or end-to-end p
 4. Apply isolated prototype patterns to one low-risk surface, then test all states. Existing provider records remain source of truth.
 5. Approved mascot master and state sheet; add asset only after visual review.
 6. Authorized runtime staging release and exact revision smoke checks. No production WordPress changes.
+
+## First runtime pilot (separate verification required)
+The existing admin operation feedback is now a dedicated JS module, retaining native POSTs and existing PDF endpoints. The moving progress segment denotes an unknown duration. Only a valid PDF response fills the bar; a success flash is a request acknowledgement, not fiscal confirmation. Uncertain returns require checking status. PDF reads time out after 45 seconds. Browser back/forward cache restores a stale POST form in a locked state until a fresh page is opened. The mobile quickbar keeps existing document routes and eligibility; its safe-area padding, focus targets and small-screen label layout are refined. No provider, payment, fiscal or database code changes.
+
+Required evidence: Node unit tests, Laravel document regressions, Vite/Blade build, Modern Web Guidance, and actual narrow-screen/keyboard/reduced-motion verification. Do not claim visual acceptance from these source changes alone.
