@@ -50,20 +50,27 @@ try{
   await page.locator('#pdf').click();
   await panel.locator('[data-state]').count(); // panel is itself the state container
   assert.equal(await panel.getAttribute('data-state'),'pending');
+  assert.equal(await panel.locator('.newtic-operation-symbol').textContent(),'🤔');
+  assert.equal(await panel.locator('.newtic-operation-symbol').getAttribute('aria-hidden'),'true');
+  assert.equal(await panel.locator('.newtic-operation-symbol').evaluate(e=>getComputedStyle(e).animationName),'none');
   assert.equal(await panel.locator('.newtic-operation-meter span').evaluate(e=>getComputedStyle(e).animationName),'none');
   await page.locator('#pdf').click();
   assert.equal((await download).suggestedFilename(),'test.pdf');
   await page.waitForFunction(()=>document.querySelector('.newtic-operation-progress').dataset.state==='confirmed');
   assert.equal(counts.pdf,1);
+  assert.equal(await panel.locator('.newtic-operation-symbol').textContent(),'🎉');
   await page.locator('#bad').click();await panel.getByText('PDF alınamadı').waitFor();
   assert.equal(await panel.getAttribute('data-state'),'review');
+  assert.equal(await panel.locator('.newtic-operation-symbol').textContent(),'😕');
   await panel.getByRole('button',{name:'İşlem bildirimini kapat'}).click();assert.equal(await panel.isVisible(),false);
   await page.locator('form button').click();await page.waitForURL(origin+'/success');
   await panel.getByText('Sunucu yanıtı alındı').waitFor();
   assert.equal(await panel.getAttribute('data-state'),'acknowledged');assert.equal(counts.post,1);assert.ok(validPost);
+  assert.equal(await panel.locator('.newtic-operation-symbol').textContent(),'🙂');
   for(const [target,expected] of [['/error','review'],['/unknown','unknown']]){
     await page.evaluate(()=>sessionStorage.setItem('newtic-admin-operation-pending',JSON.stringify({kind:'post',at:Date.now()})));
     await open(target);await panel.waitFor({state:'visible'});assert.equal(await panel.getAttribute('data-state'),expected);
+    assert.equal(await panel.locator('.newtic-operation-symbol').textContent(),expected==='unknown'?'🧐':'😕');
   }
   await open();
   const duplicate=await page.evaluate(()=>{

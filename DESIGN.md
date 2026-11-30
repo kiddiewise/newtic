@@ -13,7 +13,7 @@ Scope: Laravel Blade storefront and merchant admin, mobile-first; existing merch
 
 ## Interaction and states
 Idle, pending, confirmed, failed, and unknown are distinct. Pending disables duplicate submission; confirmed only after authoritative result; unknown must offer status refresh rather than replay a financial write. Use indeterminate progress when provider progress is unavailable. Error copy identifies the safe next action without leaking details.
-Default motion: 120–200 ms micro-feedback; 180–260 ms selections; 220–320 ms overlays. Prefer transform/opacity and suppress nonessential motion on reduced-motion. No continuous animation offscreen. Mascot is optional decorative reinforcement; text and accessible status remain authoritative.
+Default motion: 120–200 ms micro-feedback; 180–260 ms selections; 220–320 ms overlays. Prefer transform/opacity and suppress nonessential motion on reduced-motion. No continuous animation offscreen. For the first operation feedback release use native emoji instead of a custom mascot: 🤔 waiting, 🙂 request acknowledged, 🎉 validated PDF ready, 🧐 uncertain outcome, 😕 review required. Emoji are decorative, not evidence of fiscal success; text and accessible status remain authoritative. Do not add external emoji assets or libraries.
 
 ## Acceptance
 Before changing UI, record surface, user task, current screenshot, existing tokens, and unchanged behaviors. For changed surfaces capture before/after and loading/error states using synthetic data. Verify touch, keyboard, small screen, desktop, reduced motion, and no regression. Design scores are rubric-based observations, not proof of correctness. See newtic-quality-control.

@@ -11,6 +11,11 @@ if (document.querySelector('.admin-body')) {
     panel.innerHTML = '<div class="newtic-operation-content" role="status" aria-live="polite" aria-atomic="true"><div class="newtic-operation-progress-head"><span class="newtic-operation-symbol" aria-hidden="true"></span><span class="newtic-operation-title"></span></div><small></small></div><div class="newtic-operation-meter" aria-hidden="true"><span></span></div><button type="button" class="newtic-operation-close" aria-label="İşlem bildirimini kapat" hidden>×</button>';
     document.body.append(panel);
     const title = panel.querySelector('.newtic-operation-title');
+    const symbol = panel.querySelector('.newtic-operation-symbol');
+    const expressions = Object.freeze({pending:'🤔', confirmed:'🎉', acknowledged:'🙂', unknown:'🧐', review:'😕'});
+    const updateVisibility = () => panel.classList.toggle('is-motion-paused', document.hidden);
+    document.addEventListener('visibilitychange', updateVisibility);
+    updateVisibility();
     const note = panel.querySelector('small');
     const close = panel.querySelector('button');
     const storage = {
@@ -21,6 +26,7 @@ if (document.querySelector('.admin-body')) {
     const show = (state, heading, message, duration = 0) => {
         clearTimeout(dismiss);
         panel.dataset.state = state;
+        symbol.textContent = expressions[state] || '🙂';
         panel.hidden = false;
         title.textContent = heading;
         note.textContent = message;

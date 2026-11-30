@@ -127,16 +127,16 @@
   box-shadow:0 8px 28px rgb(9 32 55 / 14%);font:600 13px/1.45 "Plus Jakarta Sans",sans-serif;
 }
 .newtic-operation-progress[hidden],.newtic-operation-close[hidden]{display:none}
-.newtic-operation-progress-head{display:flex;align-items:center;gap:9px;min-width:0}
+.newtic-operation-progress-head{display:flex;align-items:center;gap:10px;min-width:0}
 .newtic-operation-title{overflow-wrap:anywhere}
-.newtic-operation-symbol{width:24px;height:24px;flex:none;display:grid;place-items:center;border-radius:50%;background:#edf3f8;color:#315e85;font:700 15px/1 Montserrat,sans-serif}
-.newtic-operation-symbol::before{content:'…'}
-.newtic-operation-progress[data-state=confirmed] .newtic-operation-symbol{background:#e8f5ed;color:#196849}
-.newtic-operation-progress[data-state=confirmed] .newtic-operation-symbol::before{content:'✓'}
-.newtic-operation-progress[data-state=acknowledged] .newtic-operation-symbol::before{content:'↗'}
-.newtic-operation-progress:is([data-state=unknown],[data-state=review]) .newtic-operation-symbol{background:#fff2d9;color:#805300}
-.newtic-operation-progress:is([data-state=unknown],[data-state=review]) .newtic-operation-symbol::before{content:'!'}
-.newtic-operation-progress small{display:block;color:#526579;margin:4px 0 0 33px;font:500 11px/1.55 Montserrat,sans-serif;overflow-wrap:anywhere}
+.newtic-operation-symbol{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:12px;background:#f2f5f8;font:28px/1 "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+.newtic-operation-progress[data-state=pending] .newtic-operation-symbol{animation:newtic-emoji-wait 1.6s ease-in-out infinite}
+.newtic-operation-progress[data-state=confirmed] .newtic-operation-symbol{background:#e8f5ed;animation:newtic-emoji-done .38s ease-out both}
+.newtic-operation-progress:is([data-state=unknown],[data-state=review]) .newtic-operation-symbol{background:#fff2d9}
+.newtic-operation-progress small{display:block;color:#526579;margin:0 0 0 54px;font:500 11px/1.55 Montserrat,sans-serif;overflow-wrap:anywhere}
+@keyframes newtic-emoji-wait{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+@keyframes newtic-emoji-done{0%{transform:scale(.88)}65%{transform:scale(1.08)}100%{transform:scale(1)}}
+.newtic-operation-progress.is-motion-paused :is(.newtic-operation-symbol,.newtic-operation-meter span){animation-play-state:paused}
 .newtic-operation-close{position:absolute;right:0;top:3px;width:44px;height:44px;border:0;background:transparent;color:#526579;font:400 24px/1 system-ui,sans-serif;cursor:pointer;border-radius:8px}
 .newtic-operation-close:focus-visible{outline:2px solid #315e85;outline-offset:-4px}
 .newtic-operation-meter{display:none;height:4px;border-radius:4px;background:#e5eee9;overflow:hidden;margin:11px -27px 0 0}
@@ -150,5 +150,6 @@
 }
 @media(prefers-reduced-motion:reduce){
   .newtic-operation-progress[data-state=pending] .newtic-operation-meter span{animation:none;transform:none}
+  .newtic-operation-progress .newtic-operation-symbol{animation:none!important;transform:none}
   .admin-app-active .newtic-order-quickbar .newtic-quick-action:active{transform:none}
 }
