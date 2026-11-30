@@ -4,7 +4,7 @@
 <section class="admin-panel">
   <h2>Bu mağazanın EDM hazırlık kontrolü</h2>
   <p>Her kurulum kendi alan adı, hesap doğrulaması ve belge kanıtlarıyla değerlendirilir. Canlı gönderim, ayrı doğrulanmış hesap ve mağaza ayarı üzerinden yönetilir.</p>
-  <p><a class="admin-primary" href="{{ route('admin.edm.live') }}">Test / Canlı ortam yönetimi</a></p>
+  <p><a class="admin-primary" href="{{ route('admin.edm.live',['view'=>'settings']) }}">Test / Canlı ortam yönetimi</a></p>
   @foreach(['canonical_https_url'=>'HTTPS mağaza adresi','sandbox_checkout'=>'Test siparişi modu','account_verified'=>'EDM hesap doğrulaması','invoice_tables'=>'Fatura tabloları','einvoice_fixture_ready'=>'e-Fatura test rotası','archive_draft_ready'=>'e-Arşiv test taslağı','archive_final_ready'=>'e-Arşiv test gönderimi','merchant_profile_verified'=>'Mağazaya özel gönderici profili','merchant_einvoice_acceptance'=>'Mağazanın e-Fatura kabul testi','merchant_archive_acceptance'=>'Mağazanın e-Arşiv kabul testi','identified_recipient_scope'=>'Kimlikli test alıcı kapsamı','signature_verifier_available'=>'XML imza doğrulama aracı','signature_trust_configured'=>'Sabitlenmiş güvenilir test sertifikası'] as $key=>$label)
     <div class="admin-detail-line"><span>{{ $label }}</span><strong>{{ $installationReadiness[$key] ? 'Hazır' : 'Kontrol gerekli' }}</strong></div>
   @endforeach

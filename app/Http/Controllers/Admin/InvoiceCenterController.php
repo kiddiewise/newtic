@@ -19,12 +19,16 @@ final class InvoiceCenterController extends Controller
     public function index(Request $request): Response
     {
         $orderId=$request->integer('order');
+        $search=$request->query('q','');
+        $search=is_string($search)?trim($search):'';
+        if (!preg_match('/^[A-Za-z0-9-]{1,64}$/D',$search)) $search='';
         $filter=$request->query('state','all');
         if (!is_string($filter) || !in_array($filter,['all','local','uncertain','observed'],true)) $filter='all';
         $query=DB::table('invoice_preparations as p')
             ->join('orders as o','o.id','=','p.order_id')
             ->leftJoin('edm_submission_attempts as a','a.invoice_preparation_id','=','p.id')
-            ->when($orderId>0,fn($q)=>$q->where('p.order_id',$orderId));
+            ->when($orderId>0,fn($q)=>$q->where('p.order_id',$orderId))
+            ->when($search!=='',fn($q)=>$q->where('o.order_number','like','%'.$search.'%'));
         $counts=[
             'all'=>(clone $query)->count(),
             'local'=>(clone $query)->whereNull('a.id')->count(),
@@ -44,12 +48,16 @@ final class InvoiceCenterController extends Controller
             'a.last_gib_code','a.observed_invoice_number','a.last_lookup_at')
             ->selectRaw('CASE WHEN a.account_revision = ? AND o.is_test = ? THEN 1 ELSE 0 END AS can_reconcile',[$revision,true])
             ->orderByDesc('p.id')->paginate(20)->withQueryString();
-        $pending=\App\Services\Invoices\InvoiceDispatch::pending()->when($orderId>0,fn($q)=>$q->where('orders.id',$orderId))->select('id','order_number','status','total_cents','shipping_cents','currency')
+        $pending=\App\Services\Invoices\InvoiceDispatch::pending()->when($orderId>0,fn($q)=>$q->where('orders.id',$orderId))->when($search!=='',fn($q)=>$q->where('orders.order_number','like','%'.$search.'%'))->select('id','order_number','status','total_cents','shipping_cents','currency')
             ->withCount(['items as missing_vat_count'=>fn($q)=>$q->whereNull('vat_rate')])
             ->with(['items'=>fn($q)=>$q->whereNull('vat_rate')->select('id','order_id','product_id','product_name','vat_rate'),'items.product:id,vat_rate'])
             ->latest('id')->paginate(20,['*'],'waiting_page')->withQueryString();
         $dispatches=DB::table('invoice_dispatch_requests as q')->join('orders as o','o.id','=','q.order_id')
-            ->when($orderId>0,fn($q)=>$q->where('q.order_id',$orderId))->select('q.id','q.order_id','q.state','q.diagnostic','o.order_number')->latest('q.id')->limit(30)->get();
+            ->when($orderId>0,fn($q)=>$q->where('q.order_id',$orderId))->when($search!=='',fn($q)=>$q->where('o.order_number','like','%'.$search.'%'))->select('q.id','q.order_id','q.state','q.diagnostic','o.order_number')->latest('q.id')->paginate(20,['*'],'queue_page')->withQueryString();
+        $activeView=$request->query('view');
+        if (!is_string($activeView)||!in_array($activeView,['waiting','queue','records','settings'],true)) {
+            $activeView=$request->has('state')||$request->has('page')?'records':($request->has('queue_page')?'queue':($orderId>0&&$pending->total()===0?($counts['all']>0?'records':($dispatches->total()>0?'queue':'waiting')):'waiting'));
+        }
         $auto=(bool)$account?->auto_invoice; $shippingVat=$account?->shipping_vat_rate;
         $archiveMetadata=DB::table('edm_archive_order_metadata')->whereIn('order_id',$pending->getCollection()->pluck('id'))->select('order_id','series','confirmed_at','buyer_classification')->get()->keyBy('order_id');
         $typeDecisions=[];
@@ -80,8 +88,14 @@ final class InvoiceCenterController extends Controller
         $documents=DB::table('edm_order_documents')->whereIn('attempt_id',$attemptIds)->where('account_revision',$revision)->select('attempt_id','format','byte_count','signature_present')->get()->groupBy('attempt_id');
         $documentChecks=DB::table('edm_order_document_checks')->whereIn('attempt_id',$attemptIds)->where('account_revision',$revision)->get()->groupBy('attempt_id');
         $sendRequests=DB::table('edm_order_send_requests')->whereIn('attempt_id',$attemptIds)->where('account_revision',$revision)->select('attempt_id','state','diagnostic')->get()->keyBy('attempt_id');
-        return response()->view('admin.invoices.index',compact('documents','documentChecks','sendRequests','rows','counts','filter','pending','dispatches','auto','shippingVat','dispatchReady','canQueue','archiveMetadata','archiveCurrent','archiveLoadReady','archiveFinalReady','archiveAuto','archiveAutoFinal','archiveAutoIdentified','archiveAutoRequests','typeDecisions','merchantProfile','merchantScope'))
+        return response()->view('admin.invoices.index',compact('activeView','search','documents','documentChecks','sendRequests','rows','counts','filter','pending','dispatches','auto','shippingVat','dispatchReady','canQueue','archiveMetadata','archiveCurrent','archiveLoadReady','archiveFinalReady','archiveAuto','archiveAutoFinal','archiveAutoIdentified','archiveAutoRequests','typeDecisions','merchantProfile','merchantScope'))
             ->header('Cache-Control','private, no-store, max-age=0');
+    }
+
+    private function workspaceBack(): RedirectResponse
+    {
+        $view=request()->input('return_view');
+        return redirect()->route('admin.invoices.index',is_string($view)&&in_array($view,['waiting','queue','records','settings'],true)?['view'=>$view]:[]);
     }
 
     public function createInvoices(Request $request,\App\Services\Invoices\InvoiceDispatch $dispatch): RedirectResponse
@@ -93,7 +107,8 @@ final class InvoiceCenterController extends Controller
             try {$dispatch->enqueue((int)$id,$request->user()->id,isset($data['shipping_rate'])?(int)$data['shipping_rate']:null,'manual',isset($data['missing_product_rate'])?(int)$data['missing_product_rate']:null);$count++;}
             catch (\DomainException $e) {$failed[]='#'.$id.': '.$e->getMessage();}
         }
-        $back=redirect()->route('admin.invoices.index');
+        $back=$count>0 && !$failed && $request->input('return_view')==='waiting'
+            ? redirect()->route('admin.invoices.index',['view'=>'queue']) : $this->workspaceBack();
         if ($count>0) $back->with('success',$count.' fatura oluşturma isteği kaydedildi. EDM sonucu işlem merkezinde gösterilecek.');
         if ($failed) $back->withErrors(['invoice'=>implode(' | ',$failed)]);
         return $back;
@@ -109,15 +124,15 @@ final class InvoiceCenterController extends Controller
             $a->forceFill(['auto_invoice'=>$enabled,'auto_invoice_since'=>$enabled?($a->auto_invoice_since??now()):null,
                 'shipping_vat_rate'=>$d['shipping_vat_rate']??null])->save();
         },3);
-        return redirect()->route('admin.invoices.index')->with('success','Faturalandırma tercihleri kaydedildi.');
+        return $this->workspaceBack()->with('success','Faturalandırma tercihleri kaydedildi.');
     }
 
     public function confirmEinvoiceRoute(Request $request,\App\Models\Order $order,\App\Services\Invoices\EdmEinvoiceOrderRoute $routes,EdmTestClient $client): RedirectResponse
     {
         $d=$request->validate(['confirm_test_recipient'=>['required','accepted'],'alias'=>['nullable','string','max:259']]);
         try {$a=EdmSetting::query()->findOrFail(1);$routes->confirm($order,$a,$client,$request->user()->id,$d['alias']??null);}
-        catch(Throwable){return redirect()->route('admin.invoices.index')->withErrors(['invoice'=>'e-Fatura test alıcı rotası doğrulanamadı. Kimlik, yetki ve posta kutusu etiketini kontrol edin.']);}
-        return redirect()->route('admin.invoices.index')->with('success','e-Fatura test alıcı rotası doğrulandı. Sipariş fatura oluşturma işlemine alınabilir.');
+        catch(Throwable){return $this->workspaceBack()->withErrors(['invoice'=>'e-Fatura test alıcı rotası doğrulanamadı. Kimlik, yetki ve posta kutusu etiketini kontrol edin.']);}
+        return $this->workspaceBack()->with('success','e-Fatura test alıcı rotası doğrulandı. Sipariş fatura oluşturma işlemine alınabilir.');
     }
 
     public function archiveAutomationSettings(Request $request,\App\Services\Invoices\EdmArchiveAutomation $automation): RedirectResponse
@@ -127,29 +142,29 @@ final class InvoiceCenterController extends Controller
             'district'=>[$enabled?'required':'nullable','string','max:255'],'city'=>[$enabled?'required':'nullable','string','max:255'],
             'tax_office'=>[$enabled?'required':'nullable','string','max:255'],'confirm_test'=>[$enabled?'accepted':'nullable'],'identified_enabled'=>['sometimes','boolean'],'confirm_identified'=>[$enabled&&$request->boolean('identified_enabled')?'accepted':'nullable'],'final_enabled'=>['sometimes','boolean'],'confirm_final'=>[$enabled&&$request->boolean('final_enabled')?'accepted':'nullable']]);
         try {$automation->configure($request->user()->id,$enabled,$d,$enabled&&$request->boolean('final_enabled'),$enabled&&$request->boolean('identified_enabled'));}
-        catch(Throwable){return redirect()->route('admin.invoices.index')->withErrors(['invoice'=>'Otomatik e-Arşiv test ayarı doğrulanamadı.']);}
-        return redirect()->route('admin.invoices.index')->with('success',$enabled?'Otomatik e-Arşiv test taslakları etkinleştirildi.':'Otomatik e-Arşiv test taslakları kapatıldı.');
+        catch(Throwable){return $this->workspaceBack()->withErrors(['invoice'=>'Otomatik e-Arşiv test ayarı doğrulanamadı.']);}
+        return $this->workspaceBack()->with('success',$enabled?'Otomatik e-Arşiv test taslakları etkinleştirildi.':'Otomatik e-Arşiv test taslakları kapatıldı.');
     }
 
     public function refreshDocuments(EdmSubmissionAttempt $attempt,\App\Services\Invoices\EdmOrderDocuments $documents,EdmTestClient $client): RedirectResponse
     {
         try {$r=$documents->refresh($attempt->id,$client);}catch(Throwable) {
-            return redirect()->route('admin.invoices.index')->withErrors(['invoice'=>'Belge sorgusu doğrulanamadı.']);
+            return $this->workspaceBack()->withErrors(['invoice'=>'Belge sorgusu doğrulanamadı.']);
         }
-        return redirect()->route('admin.invoices.index')->with('success','EDM belge sorgusu tamamlandı. XML/PDF durumları listede gösteriliyor.');
+        return $this->workspaceBack()->with('success','EDM belge sorgusu tamamlandı. XML/PDF durumları listede gösteriliyor.');
     }
     public function shareTestDocuments(Request $request,EdmSubmissionAttempt $attempt,\App\Services\Invoices\EdmCustomerTestDocuments $service): RedirectResponse
     {
         $request->validate(['confirm_test_share'=>['required','accepted']]);
         try {$service->share($attempt->id,$request->user()->id);}
-        catch(Throwable) {return redirect()->route('admin.invoices.index')->withErrors(['invoice'=>'Test belgeleri paylaşılamadı. Sipariş hesabı, güncel taslak durumu ve doğrulanmış PDF/XML kayıtlarını kontrol edin.']);}
-        return redirect()->route('admin.invoices.index')->with('success','Test taslağı belgeleri yalnızca sipariş sahibine açıldı. Resmî fatura değildir.');
+        catch(Throwable) {return $this->workspaceBack()->withErrors(['invoice'=>'Test belgeleri paylaşılamadı. Sipariş hesabı, güncel taslak durumu ve doğrulanmış PDF/XML kayıtlarını kontrol edin.']);}
+        return $this->workspaceBack()->with('success','Test taslağı belgeleri yalnızca sipariş sahibine açıldı. Resmî fatura değildir.');
     }
 
     public function revokeTestDocuments(Request $request,EdmSubmissionAttempt $attempt,\App\Services\Invoices\EdmCustomerTestDocuments $service): RedirectResponse
     {
         $service->revoke($attempt->id,$request->user()->id);
-        return redirect()->route('admin.invoices.index')->with('success','Test belge erişimi kaldırıldı.');
+        return $this->workspaceBack()->with('success','Test belge erişimi kaldırıldı.');
     }
 
     public function downloadDocument(EdmSubmissionAttempt $attempt,string $format): Response
@@ -166,8 +181,8 @@ final class InvoiceCenterController extends Controller
     {
         $request->validate(['confirm_send'=>['required','accepted']]);
         try {$state=$service->submit($attempt->id,$request->user()->id,$client);}
-        catch(Throwable) {return redirect()->route('admin.invoices.index')->withErrors(['invoice'=>'Gönderim koşulları doğrulanamadı veya önceki gönderim kaydı var. Yeniden yükleme yapmayın.']);}
-        return redirect()->route('admin.invoices.index')->with('success',$state==='accepted_for_processing'?'EDM gönderim isteğini kabul etti; nihai durum ayrıca sorgulanmalıdır.':'Gönderim sonucu belirsiz. Tekrar gönderilmez; durumu sorgulayın.');
+        catch(Throwable) {return $this->workspaceBack()->withErrors(['invoice'=>'Gönderim koşulları doğrulanamadı veya önceki gönderim kaydı var. Yeniden yükleme yapmayın.']);}
+        return $this->workspaceBack()->with('success',$state==='accepted_for_processing'?'EDM gönderim isteğini kabul etti; nihai durum ayrıca sorgulanmalıdır.':'Gönderim sonucu belirsiz. Tekrar gönderilmez; durumu sorgulayın.');
     }
     public function orderPreflight(Request $request,\App\Models\Order $order,\App\Services\Invoices\EdmOrderArchivePreflight $service,EdmTestClient $client): Response|RedirectResponse
     {
@@ -184,7 +199,7 @@ final class InvoiceCenterController extends Controller
             'carrier_vkn'=>['nullable','required_with:confirm_metadata','string','regex:/^[0-9]{10}$/D'],
             'carrier_title'=>['nullable','required_with:confirm_metadata','string','max:255'],
         ]);
-        if ($v->fails()) return redirect()->route('admin.invoices.index')->withErrors(['invoice'=>'Test firma kimliğini, onayları ve varsa ödeme/sevk bilgilerini kontrol edin.']);
+        if ($v->fails()) return $this->workspaceBack()->withErrors(['invoice'=>'Test firma kimliğini, onayları ve varsa ödeme/sevk bilgilerini kontrol edin.']);
         $a=EdmSetting::query()->find(1);
         abort_unless($a?->configured()&&$a->probe_status==='ok',409);
         try {
@@ -208,9 +223,9 @@ final class InvoiceCenterController extends Controller
                 'ARCHIVE_METADATA_UNVERIFIED'=>'Alıcı, seri, ödeme veya sevk bilgileri doğrulanamadı.',
                 default=>'Sipariş ön kontrolü doğrulanamadı.',
             };
-            return redirect()->route('admin.invoices.index')->withErrors(['invoice'=>$message.' Fatura gönderilmedi.']);
+            return $this->workspaceBack()->withErrors(['invoice'=>$message.' Fatura gönderilmedi.']);
         }
-        catch(Throwable) {return redirect()->route('admin.invoices.index')->withErrors(['invoice'=>'Sipariş ön kontrolü doğrulanamadı. Fatura gönderilmedi.']);}
+        catch(Throwable) {return $this->workspaceBack()->withErrors(['invoice'=>'Sipariş ön kontrolü doğrulanamadı. Fatura gönderilmedi.']);}
         return response()->view('admin.invoices.order-preflight',['result'=>$r,'orderNumber'=>$order->order_number])
             ->header('Cache-Control','private, no-store, max-age=0');
     }
@@ -227,7 +242,7 @@ final class InvoiceCenterController extends Controller
         unset($data['confirm_local']);
         $data=array_filter($data,static fn($value)=>$value!==null);
         try {$candidate=$service->build($order->id,$data);}
-        catch(Throwable) {return redirect()->route('admin.invoices.index')->withErrors(['invoice'=>'e-Arşiv teknik XML hazırlanamadı. Güncel hazırlık, taraf kimlik/adres ve KDV bilgilerini kontrol edin. EDM gönderimi yapılmadı.']);}
+        catch(Throwable) {return $this->workspaceBack()->withErrors(['invoice'=>'e-Arşiv teknik XML hazırlanamadı. Güncel hazırlık, taraf kimlik/adres ve KDV bilgilerini kontrol edin. EDM gönderimi yapılmadı.']);}
         return response($candidate['xml'],200,[
             'Content-Type'=>'application/xml; charset=UTF-8',
             'Content-Disposition'=>'attachment; filename="newtic-arsiv-teknik-'.$candidate['uuid'].'.xml"',
@@ -246,8 +261,8 @@ final class InvoiceCenterController extends Controller
         ]);
         unset($data['confirm_archive_load']);
         try {$r=$service->submit($order->id,$request->user()->id,$data,$client);}
-        catch(Throwable) {return redirect()->route('admin.invoices.index')->withErrors(['invoice'=>'e-Arşiv test yükleme koşulları sağlanmadı veya sonuç belirsiz. İşlem kaydını kontrol edin; tekrar yükleme yapmayın.']);}
-        $back=redirect()->route('admin.invoices.index');
+        catch(Throwable) {return $this->workspaceBack()->withErrors(['invoice'=>'e-Arşiv test yükleme koşulları sağlanmadı veya sonuç belirsiz. İşlem kaydını kontrol edin; tekrar yükleme yapmayın.']);}
+        $back=$this->workspaceBack();
         return $r['load_status']==='draft_acknowledged'
             ?$back->with('success','EDM e-Arşiv test taslağını kabul etti. Belge durumunu ve PDF/XML kayıtlarını sorgulayın.')
             :$back->withErrors(['invoice'=>'EDM e-Arşiv taslağı doğrulanamadı. Tekrar yüklenmez; durumunu sorgulayın. '.($r['diagnostic']??'')]);
@@ -276,8 +291,8 @@ final class InvoiceCenterController extends Controller
         try {
             $journal->reconcile($attempt->id,$client);
         } catch (Throwable) {
-            return redirect()->route('admin.invoices.index')->withErrors(['invoice'=>'EDM sorgusu doğrulanamadı. Hesap değişmiş olabilir. Yeniden yükleme yapmayın.']);
+            return $this->workspaceBack()->withErrors(['invoice'=>'EDM sorgusu doğrulanamadı. Hesap değişmiş olabilir. Yeniden yükleme yapmayın.']);
         }
-        return redirect()->route('admin.invoices.index')->with('success','EDM durum sorgusu kaydedildi. Bu işlem fatura göndermez.');
+        return $this->workspaceBack()->with('success','EDM durum sorgusu kaydedildi. Bu işlem fatura göndermez.');
     }
 }

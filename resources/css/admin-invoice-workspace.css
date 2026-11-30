@@ -1,0 +1,77 @@
+/* NEWTIC invoice operations. Scoped to the two invoice workspaces. */
+.invoice-workspace{--invoice-border:#e2e7ed;--invoice-muted:#526579;--invoice-ink:#092037;display:grid;gap:14px;min-width:0;color:var(--invoice-ink)}
+.invoice-workspace [hidden]{display:none!important}
+.invoice-workspace-heading,.invoice-panel-heading,.invoice-item-head{display:flex;justify-content:space-between;align-items:center;gap:12px;min-width:0}
+.invoice-workspace-heading h1{font:700 clamp(22px,3vw,30px)/1.2 "Plus Jakarta Sans",sans-serif;margin:3px 0 5px}
+.invoice-workspace-heading p,.invoice-panel-heading p{font:500 12px/1.5 Montserrat,sans-serif;color:var(--invoice-muted);margin:0}
+.invoice-workspace-heading .admin-secondary{flex:none}
+.invoice-environment,.invoice-notice{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:11px 13px;border:1px solid var(--invoice-border);border-radius:10px;background:#f6f8fa;font-size:12px;line-height:1.5;margin:0}
+.invoice-workspace-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:5px;background:#fff;border:1px solid var(--invoice-border);border-radius:12px}
+.invoice-live-nav{grid-template-columns:repeat(3,minmax(0,1fr))}
+.invoice-workspace-nav a{display:flex;justify-content:center;align-items:center;gap:7px;min-height:48px;min-width:0;padding:6px 8px;border:1px solid transparent;border-radius:8px;text-decoration:none;color:var(--invoice-muted);font:600 12px/1.35 "Plus Jakarta Sans",sans-serif;text-align:center;overflow-wrap:anywhere;box-sizing:border-box}
+.invoice-workspace-nav a[aria-current=page]{color:#092037;background:#edf3f8;border-color:#d6e2ee}
+.invoice-workspace-nav .admin-icon{width:19px;height:19px;flex:none}
+.invoice-workspace-nav strong,.invoice-filter-list strong{font-variant-numeric:tabular-nums;color:inherit;font-size:11px;background:#e4eaf0;border-radius:5px;padding:2px 5px;white-space:nowrap}
+.invoice-search{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;background:white;border:1px solid var(--invoice-border);border-radius:10px;min-width:0}
+.invoice-search label{font-size:12px;font-weight:600}
+.invoice-search input:not([type=hidden]){flex:1;min-width:0;min-height:44px;border:1px solid var(--invoice-border);border-radius:8px;padding:8px 10px;font:500 14px Montserrat,sans-serif;box-sizing:border-box}
+.invoice-workspace :is(a,button,summary,input,select):focus-visible{outline:2px solid #315e85;outline-offset:2px}
+.admin-app-active .invoice-workspace .invoice-workspace-panel{display:grid;gap:12px;margin:0;min-width:0;padding:16px;border:1px solid var(--invoice-border);border-radius:12px;background:#fff;box-shadow:none}
+.invoice-panel-heading h2,.invoice-workspace-panel>h2{font:650 18px/1.35 "Plus Jakarta Sans",sans-serif;margin:0;color:var(--invoice-ink)}
+.invoice-item{display:grid;gap:10px;min-width:0;padding:14px;border:1px solid var(--invoice-border);border-radius:10px;background:white;overflow-wrap:anywhere}
+.invoice-item-head>div{min-width:0}
+.invoice-number{display:block;color:#163b55;text-decoration:none;font:700 14px/1.4 "Plus Jakarta Sans",sans-serif;overflow-wrap:anywhere}
+.invoice-muted{display:block;font:500 11px/1.5 Montserrat,sans-serif;color:var(--invoice-muted);margin-top:3px;overflow-wrap:anywhere}
+.invoice-amount{font:700 15px/1.35 "Plus Jakarta Sans",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.invoice-order-identity{display:flex;align-items:center;gap:6px;min-width:0}
+.invoice-order-identity>div{min-width:0}
+.invoice-select-box{width:44px;height:44px;display:grid;place-items:center;flex:none;cursor:pointer}
+.invoice-select-box input{width:19px;height:19px;accent-color:#315e85}
+.invoice-item-meta,.invoice-action-grid,.invoice-filter-list{display:flex;flex-wrap:wrap;align-items:center;gap:7px;min-width:0}
+.invoice-chip{display:inline-flex;align-items:center;min-width:0;max-width:100%;padding:5px 8px;border-radius:6px;background:#edf3f8;color:#31506b;font:600 11px/1.45 "Plus Jakarta Sans",sans-serif;overflow-wrap:anywhere}
+.invoice-chip.is-warning{background:#fff1d8;color:#805300}
+.invoice-option,.invoice-item-action{border:1px solid var(--invoice-border);border-radius:8px;padding:0 10px;min-width:0}
+.invoice-option>summary,.invoice-item-action>summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;list-style:none;font:600 13px/1.4 "Plus Jakarta Sans",sans-serif;color:#163b55;overflow-wrap:anywhere}
+.invoice-option>summary::-webkit-details-marker,.invoice-item-action>summary::-webkit-details-marker{display:none}
+.invoice-option>summary::after,.invoice-item-action>summary::after{content:'';width:8px;height:8px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);flex:none;margin-right:3px}
+.invoice-option[open]>summary::after,.invoice-item-action[open]>summary::after{transform:rotate(225deg)}
+.invoice-option[open],.invoice-item-action[open]{padding-bottom:12px}
+.invoice-option[open]>summary,.invoice-item-action[open]>summary{margin-bottom:8px;border-bottom:1px solid var(--invoice-border)}
+.invoice-item-action>summary{color:#163b55}
+.invoice-selection{font-size:11px;font-weight:500;color:var(--invoice-muted);margin-left:auto;text-align:right}
+.invoice-workspace .admin-form{min-width:0;gap:10px}
+.invoice-workspace .admin-form :is(input:not([type=checkbox]):not([type=radio]),select,textarea){max-width:100%;min-width:0;box-sizing:border-box}
+.invoice-workspace .admin-form p,.invoice-item p,.invoice-option p{font:500 12px/1.6 Montserrat,sans-serif;color:var(--invoice-muted);margin:6px 0;overflow-wrap:anywhere}
+.invoice-workspace :is(.admin-primary,.admin-secondary){min-height:44px;white-space:normal;box-sizing:border-box;overflow-wrap:anywhere}
+.invoice-workspace .admin-detail-line{gap:10px;min-width:0}
+.invoice-workspace .admin-detail-line strong{min-width:0;overflow-wrap:anywhere;text-align:right}
+.invoice-filter-list a{min-height:44px;display:inline-flex;align-items:center;gap:5px;padding:6px 9px;border:1px solid var(--invoice-border);border-radius:7px;color:#31506b;text-decoration:none;font:600 11px/1.4 "Plus Jakarta Sans",sans-serif;box-sizing:border-box}
+.invoice-filter-list a[aria-current=page]{background:#edf3f8;border-color:#b9cfdf;color:#092037}
+.invoice-empty{display:grid;justify-items:center;gap:8px;padding:28px 10px;text-align:center;color:var(--invoice-muted)}
+.invoice-empty .admin-icon{width:28px;height:28px;color:#315e85}
+.invoice-empty p{font-size:12px;margin:0}
+@media(max-width:710px){
+  .invoice-workspace{gap:10px}
+  .invoice-workspace-heading{align-items:flex-start;flex-wrap:wrap}
+  .invoice-workspace-heading .admin-secondary{width:100%;justify-content:center}
+  .invoice-workspace-nav a{flex-direction:column;gap:3px;min-height:76px;padding:5px 2px;font-size:11px}
+  .invoice-workspace-nav .admin-icon{width:18px;height:18px}
+  .invoice-search label{flex-basis:100%}
+  .invoice-search input:not([type=hidden]){font-size:16px}
+  .admin-app-active .invoice-workspace .invoice-workspace-panel{padding:10px;gap:10px}
+  .invoice-item{padding:10px;gap:8px}
+  .invoice-item-head{align-items:flex-start;gap:8px}
+  .invoice-amount{font-size:13px}
+  .invoice-panel-heading{align-items:flex-start;flex-wrap:wrap}
+  .invoice-workspace .admin-form :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:16px}
+  .invoice-workspace .invoice-action-grid>*{flex:1 1 120px;min-width:0}
+  .invoice-action-grid form button{width:100%}
+}
+.invoice-status-line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:10px;border:1px solid var(--invoice-border);border-radius:8px;background:#f6f8fa;font:500 12px/1.5 Montserrat,sans-serif;overflow-wrap:anywhere}
+.invoice-status-line strong{color:#163b55;text-align:right;font-weight:700;min-width:0}
+.invoice-status-line small{grid-column:1/-1;font-size:11px;color:var(--invoice-muted)}
+.invoice-item-action .admin-form{margin:8px 0}
+.invoice-item-action .admin-form .admin-primary{width:100%}
+.invoice-item-action details:not(.invoice-option){padding:6px 0;border-top:1px solid var(--invoice-border)}
+.invoice-item-action details:not(.invoice-option)>summary{cursor:pointer;min-height:36px;padding:8px 0;box-sizing:border-box;font-size:12px;font-weight:600;color:#31506b;overflow-wrap:anywhere}
+@media(max-width:380px){.invoice-amount{white-space:normal;text-align:right}.invoice-item-head{flex-wrap:wrap}.invoice-item-head>.invoice-amount{margin-left:auto}.invoice-workspace-nav a{font-size:10px}}
