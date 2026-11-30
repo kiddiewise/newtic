@@ -11,7 +11,7 @@ const context=await browser.newContext({reducedMotion:'reduce',viewport:{width:1
 await context.route('**/*',async route=>{
  const req=route.request(),url=new URL(req.url());
  if(req.method()!=='GET'||!['localhost','127.0.0.1'].includes(url.hostname))return route.abort();
- if(/^\/fixture\/(dashboard|orders|invoices|products|order-detail|live-order-detail)$/.test(url.pathname)){
+ if(/^\/fixture\/(dashboard|orders|invoices|products|order-detail|live-order-detail|product-editor|category-tree|analytics|blog-editor|brand-settings|shipping-settings|announcements)$/.test(url.pathname)){
    const body=await readFile(resolve(fixtures,url.pathname.split('/').pop()+'.html'));
    return route.fulfill({contentType:'text/html; charset=utf-8',body});
  }
@@ -22,7 +22,7 @@ await context.route('**/*',async route=>{
 const page=await context.newPage();
 const report=[];
 try{
- for(const name of ['dashboard','orders','invoices','products','order-detail','live-order-detail']){
+ for(const name of ['dashboard','orders','invoices','products','order-detail','live-order-detail','product-editor','category-tree','analytics','blog-editor','brand-settings','shipping-settings','announcements']){
    await page.goto('http://localhost/fixture/'+name);
    await page.locator('[data-newtic-admin-shell]').waitFor();
    await page.waitForFunction(()=>getComputedStyle(document.body).getPropertyValue('--nt-primary').trim()==='#166c50');
@@ -44,7 +44,7 @@ try{
      assert.equal(result.navVisible,width<=900);
      assert.equal(result.desktopContext,width>900);
      if(width<=900)assert.ok(Math.abs(result.navHeight-77)<=1,`${name} ${width} nav height changed: ${result.navHeight}`);
-     assert.ok(result.bodyWidth<=width+1,`${name} ${width} page overflow`);
+     assert.ok(result.bodyWidth<=width+1,`${name} ${width} page overflow: ${JSON.stringify(await page.evaluate(()=>[...document.querySelectorAll('body *')].filter(el=>el.getClientRects().length&&el.getBoundingClientRect().right>innerWidth+1).slice(0,12).map(el=>({tag:el.tagName,class:el.className,right:el.getBoundingClientRect().right}))))}`);
      if(name.endsWith('order-detail')){
        await page.locator('.newtic-fulfillment-actions a[href="#order-shipping"]').click();
        assert.equal(await page.locator('#order-shipping details[data-workspace-panel]').getAttribute('open'),'');
@@ -61,6 +61,31 @@ try{
        await page.locator('#order-invoice details[data-workspace-panel]>summary').click();
        await page.locator('#order-shipping details[data-workspace-panel]>summary').click();
      }
+     if(name==='product-editor'){
+       const form=page.locator('#admin-product-editor');
+       assert.ok(await form.locator('[name="regular_price"]').isVisible());
+       const seo=form.locator('details[data-editor-disclosure]').filter({has:page.locator('[name="weight_kg"]')});
+       assert.equal(await seo.getAttribute('open'),null);
+       const before=await form.evaluate(el=>new FormData(el).get('seo_title'));
+       await seo.locator('summary').click();
+       assert.ok(await form.locator('[name="seo_title"]').isVisible());
+       await form.locator('[name="weight_kg"]').fill('-1');
+       await seo.locator('summary').click();
+       await form.evaluate(el=>el.checkValidity());
+       assert.equal(await seo.getAttribute('open'),'');
+       assert.equal(await form.evaluate(el=>new FormData(el).get('seo_title')),before);
+       await form.locator('[name="weight_kg"]').fill('');
+       await seo.locator('summary').click();
+       assert.ok(await page.evaluate(()=>document.querySelector('[data-editor-external-submit]').form.id==='admin-product-editor'));
+     }
+     if(name==='category-tree'){
+       await page.locator('#category-tree-query').fill('Örnek Kategori');
+       assert.equal(await page.locator('[data-category-tree-item]:visible').count(),1);
+       await page.locator('#category-tree-query').fill('eşleşmeyen');
+       assert.ok(await page.locator('[data-category-no-match]').isVisible());
+       await page.locator('#category-tree-query').fill('');
+     }
+     if(name==='analytics')assert.ok((await page.locator('.analytics-summary .analytics-kpi').first().textContent()).includes('Doğrulanmış ciro'));
      report.push({name,width,...result});
      if([390,1440].includes(width))await page.screenshot({path:resolve(output,name+'-'+width+'.png'),fullPage:true});
    }

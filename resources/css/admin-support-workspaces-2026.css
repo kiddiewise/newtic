@@ -1,0 +1,114 @@
+/* Phase 3 — authenticated admin only. Shared foundation tokens. */
+.admin-app-active .newtic-editor-page-head{align-items:center;gap:12px}
+.newtic-editor-head-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.admin-app-active .newtic-catalog-editor{gap:14px;align-items:start}
+.admin-app-active .newtic-catalog-editor .admin-panel{padding:18px;border-color:var(--nt-line);border-radius:16px;box-shadow:var(--nt-shadow)}
+.admin-app-active .newtic-catalog-editor :is(.admin-product-left,.admin-product-right){gap:14px}
+.admin-app-active .newtic-catalog-editor .admin-editor-heading{gap:10px;margin-bottom:14px}
+.admin-app-active .newtic-catalog-editor .admin-editor-heading h2{font:700 17px/1.4 "Plus Jakarta Sans",sans-serif;color:var(--nt-ink)}
+.admin-app-active .newtic-catalog-editor .admin-editor-heading p,.admin-app-active .newtic-catalog-editor .admin-editor-fields small{color:var(--nt-muted)}
+.admin-app-active .newtic-catalog-editor .admin-editor-heading-icon{background:var(--nt-active);color:var(--nt-primary);border-radius:10px}
+.admin-app-active .newtic-catalog-editor .admin-editor-fields{gap:13px}
+.admin-app-active .newtic-catalog-editor .admin-media-hero{background:#f5f7f3;border-color:var(--nt-line);border-radius:12px}
+.admin-app-active .newtic-catalog-editor .admin-media-upload{border-color:#b8d8bf;background:#f3faf2;color:var(--nt-primary);border-radius:10px}
+.admin-app-active .newtic-catalog-editor .admin-discount-preview{background:#edf8eb;color:#245440}
+.admin-app-active .newtic-catalog-editor .admin-editor-toggle{background:#f7f9f6;border-color:var(--nt-line);border-radius:10px}
+.admin-app-active .newtic-catalog-editor .admin-editor-toggle input:checked+.admin-toggle-track{background:var(--nt-primary)}
+.admin-app-active .newtic-catalog-editor .admin-editor-actions{background:#fff;border-color:var(--nt-line);box-shadow:var(--nt-shadow);border-radius:12px;bottom:12px}
+.newtic-editor-advanced{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start;min-width:0}
+.newtic-editor-section-title{grid-column:1/-1;margin:4px 0 3px}
+.newtic-editor-section-title h2{font:700 17px/1.4 "Plus Jakarta Sans",sans-serif;color:var(--nt-ink);margin:0 0 4px}
+.newtic-editor-section-title p{font-size:12px;color:var(--nt-muted);margin:0}
+.admin-app-active .newtic-editor-disclosure{min-width:0}
+.admin-app-active .newtic-editor-disclosure>summary,.admin-app-active .newtic-products .newtic-filter-disclosure>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;min-height:44px;list-style:none;color:var(--nt-ink);font:600 13px/1.4 "Plus Jakarta Sans",sans-serif}
+.newtic-editor-disclosure>summary::-webkit-details-marker,.newtic-filter-disclosure>summary::-webkit-details-marker{display:none}
+.newtic-editor-disclosure>summary>span{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.newtic-editor-disclosure>summary small{font:500 11px/1.4 Montserrat,sans-serif;color:var(--nt-muted)}
+.newtic-editor-disclosure>summary>.admin-icon{width:17px;height:17px;color:var(--nt-primary);flex:none}
+.newtic-editor-disclosure[open]>summary{padding-bottom:10px;border-bottom:1px solid var(--nt-line);margin-bottom:12px}
+.newtic-editor-disclosure[open]>summary>.admin-icon{transform:rotate(90deg)}
+.newtic-editor-disclosure-body{min-width:0;overflow-wrap:anywhere}
+.newtic-catalog-editor .newtic-editor-disclosure-body>.admin-editor-heading{display:none}
+.admin-app-active .newtic-products .newtic-product-panel{border-color:var(--nt-line);border-radius:16px}
+.admin-app-active .newtic-products .newtic-product-name{color:var(--nt-ink);font-weight:650}
+.admin-app-active .newtic-products .newtic-product-tabs a[aria-current=page]{background:var(--nt-active);color:var(--nt-primary)}
+.admin-app-active .newtic-products .admin-quick-edit-trigger{background:var(--nt-active);color:#14583f;border:1px solid #cce7d2;border-radius:8px;min-height:44px;padding:8px 10px;text-decoration:none}
+.admin-app-active .admin-quick-edit-dialog{color:var(--nt-ink);border-color:var(--nt-line)}
+.admin-app-active .admin-quick-edit-form :is(input,select){border-color:#ccd8cf;background:#f8faf7;color:var(--nt-ink)}
+.admin-app-active .admin-quick-edit-done{background:var(--nt-primary);border-color:var(--nt-primary);min-height:44px}
+.admin-app-active .newtic-category-workspace [hidden]{display:none!important}
+.newtic-category-search{display:grid;gap:6px;padding:10px 0 14px;border-bottom:1px solid var(--nt-line);margin-bottom:6px}
+.newtic-category-search[hidden]{display:none}
+.newtic-category-search label{font-weight:600;font-size:12px}
+.newtic-category-search input{min-height:44px;border:1px solid #ccd8cf;background:#f8faf7;border-radius:9px;padding:8px 12px;min-width:0;width:100%;box-sizing:border-box;font:500 14px Montserrat,sans-serif}
+.newtic-category-search span{color:var(--nt-muted);font-size:11px}
+.admin-app-active .analytics-center{--int-ink:var(--nt-ink);--int-muted:var(--nt-muted);--int-line:var(--nt-line);--int-orange:var(--nt-primary)}
+.admin-app-active .analytics-center :is(.analytics-card,.analytics-kpi){border-radius:16px;border-color:var(--nt-line);box-shadow:var(--nt-shadow)}
+.admin-app-active .analytics-center .analytics-live-card{background:#fff;border-color:#cce7d2}
+.admin-app-active .analytics-center .analytics-live-total strong{color:var(--nt-primary)}
+.admin-app-active .analytics-center .analytics-summary{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.admin-app-active .analytics-center .analytics-kpi.is-featured{grid-column:span 2;background:var(--nt-lime);color:#263d20;border-color:#c8e59e}
+.admin-app-active .analytics-center .analytics-kpi.is-featured>strong{font-size:clamp(25px,3vw,36px)}
+.admin-app-active .analytics-center .analytics-kpi.is-featured :is(span,small){color:#38552a}
+.admin-app-active .analytics-center .analytics-kpi.is-featured .analytics-delta{border-color:#c8e59e}
+.admin-app-active .analytics-center .analytics-kpi>span,.admin-app-active .analytics-center .analytics-kpi>small,.admin-app-active .analytics-center .analytics-note{color:var(--nt-muted)}
+.admin-app-active .analytics-center .analytics-export-button{background:var(--nt-primary);border-color:var(--nt-primary);min-height:44px}
+.admin-app-active .analytics-center .analytics-periods{background:#edf2eb;border-color:var(--nt-line)}
+.admin-app-active .analytics-center .analytics-periods a{min-height:44px;display:grid;place-items:center;box-sizing:border-box}
+.admin-app-active .analytics-center .analytics-periods a.is-active{background:var(--nt-active);color:#14583f}
+.admin-app-active .analytics-center .analytics-card-heading h2{color:var(--nt-ink);font-size:16px}
+.admin-app-active .analytics-center .analytics-revenue-day .analytics-revenue-bar,.admin-app-active .analytics-center .analytics-funnel-track>span,.admin-app-active .analytics-center .analytics-device-track>span{background:var(--nt-primary)}
+.admin-app-active .analytics-center .analytics-funnel-step:nth-child(3) .analytics-funnel-track>span,.admin-app-active .analytics-center .analytics-funnel-step:nth-child(4) .analytics-funnel-track>span{background:#65a77b}
+.admin-app-active .analytics-center .analytics-inline-stats>div{background:#f0f5ee}
+.admin-app-active .analytics-center .analytics-live-details summary{color:var(--nt-primary);min-height:44px}
+.admin-app-active .analytics-center .newtic-editor-section-title{margin:0 0 12px}
+.newtic-editor-jumps{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.newtic-editor-jumps a{display:flex;align-items:center;min-height:44px;padding:8px 14px;border:1px solid var(--nt-line);border-radius:9px;background:#fff;color:var(--nt-primary);font-weight:600;text-decoration:none}
+.admin-app-active :is(#blog-settings,#blog-blocks){scroll-margin-top:110px}
+.admin-app-active .blog-admin-stats>div{background:white;border-color:var(--nt-line);border-radius:14px;box-shadow:var(--nt-shadow)}
+.admin-app-active .blog-admin-stats>div:nth-child(2){background:var(--nt-active);color:#14583f}
+.admin-app-active .blog-admin-stats>div>strong{color:var(--nt-ink)}
+.admin-app-active .newtic-content-title{color:var(--nt-ink);text-decoration:none;font-weight:650;overflow-wrap:anywhere}
+.admin-app-active .newtic-content-title:hover{text-decoration:underline}
+.admin-app-active .blog-admin-status.is-live{background:var(--nt-active);color:#14583f}
+.admin-app-active .blog-admin-tip-card{background:#f0f5ee;border-color:var(--nt-line);color:var(--nt-ink)}
+.admin-app-active .blog-admin-block-number{background:var(--nt-active);color:var(--nt-primary)}
+.admin-app-active .blog-admin-save-btn{background:var(--nt-primary);border-color:var(--nt-primary)}
+.admin-app-active .newtic-announcement-workspace .admin-announcement-item{border:1px solid var(--nt-line);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.newtic-setting-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 14px}
+.newtic-setting-summary>div{display:grid;gap:6px;min-width:0;padding:18px;background:#fff;border:1px solid var(--nt-line);border-radius:14px;color:var(--nt-ink)}
+.newtic-setting-summary>div:first-child{background:var(--nt-lime);border-color:#c8e59e}
+.newtic-setting-summary span{font-size:12px;color:#38552a}
+.newtic-setting-summary strong{font:700 clamp(18px,3vw,27px)/1.3 "Plus Jakarta Sans",sans-serif;overflow-wrap:anywhere}
+.admin-app-active .newtic-brand-editor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.newtic-brand-slot{display:grid;align-content:start;gap:12px;min-width:0;padding:15px;border:1px solid var(--nt-line);border-radius:12px;background:#f8faf7}
+.newtic-brand-slot .admin-brand-preview{min-width:0}
+.newtic-brand-slot .admin-brand-preview img{max-width:100%;object-fit:contain}
+.newtic-brand-slot input[type=file]{max-width:100%;min-width:0}
+.admin-app-active .newtic-settings-editor .admin-panel{border-color:var(--nt-line);border-radius:14px}
+@media(max-width:1050px){.admin-app-active .analytics-center .analytics-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){
+ .admin-app-active .newtic-catalog-editor{grid-template-columns:minmax(0,1fr)}
+ .admin-app-active .newtic-catalog-editor .admin-panel{padding:13px}
+ .admin-app-active .newtic-catalog-editor .admin-editor-actions{position:static}
+ .newtic-editor-advanced{grid-template-columns:minmax(0,1fr)}
+ .newtic-editor-head-actions{width:100%}
+ .newtic-editor-head-actions>*{flex:1 1 auto}
+ .admin-app-active .newtic-brand-editor{grid-template-columns:minmax(0,1fr)}
+ .newtic-setting-summary>div{padding:12px}
+ .newtic-category-search input{font-size:16px}
+ .admin-app-active .analytics-center .analytics-kpi.is-featured{grid-column:1/-1;grid-row:auto}
+ .admin-app-active .analytics-center .analytics-kpi,.admin-app-active .analytics-center .analytics-card{padding:13px}
+}
+
+/* Narrow screens: native datetime controls have an intrinsic minimum width.
+   Constrain the field and grid track rather than clipping the page. */
+.admin-app-active .newtic-editor-disclosure-body .admin-settings-grid{min-width:0;max-width:100%}
+.admin-app-active .newtic-editor-disclosure-body .admin-settings-grid>label{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.admin-app-active .newtic-editor-disclosure-body .admin-settings-grid :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]),textarea,select){width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.admin-app-active .newtic-editor-disclosure-body input[type=datetime-local]{appearance:auto;min-inline-size:0;max-inline-size:100%}
+@media(max-width:900px){
+  .admin-app-active .newtic-editor-disclosure-body .admin-settings-grid{grid-template-columns:minmax(0,1fr)}
+  .admin-app-active .newtic-editor-disclosure-body .admin-settings-grid>*{grid-column:1/-1;min-width:0}
+  .admin-app-active .newtic-editor-disclosure-body .admin-form-actions{flex-wrap:wrap}
+}

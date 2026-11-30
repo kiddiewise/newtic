@@ -8,7 +8,7 @@
   <p>Mobil menü afişini, sosyal medya bağlantılarını, WhatsApp desteğini ve alt yazıyı buradan yönetebilirsiniz. Boş bırakılan bağlantılar menüde görünmez.</p>
 </div>
 
-<form class="admin-form mega-menu-settings-form" action="{{ route('admin.menus.mega-menu.update') }}" method="POST" enctype="multipart/form-data">
+<form class="admin-form mega-menu-settings-form newtic-settings-editor" action="{{ route('admin.menus.mega-menu.update') }}" method="POST" enctype="multipart/form-data">
   @csrf
   @method('PATCH')
 

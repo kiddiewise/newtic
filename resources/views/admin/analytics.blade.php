@@ -39,11 +39,11 @@
   <section class="analytics-summary" aria-label="Temel göstergeler">
     @php $comparisonKeys = ['visitors', 'pageViews', 'revenueCents', 'orderCount', 'averageCents']; @endphp
     @foreach([
-      ['Ziyaretçi oturumu', number_format($visitors, 0, ',', '.'), 'İzinli oturumlar'],
-      ['Sayfa görüntüleme', number_format($pageViews, 0, ',', '.'), 'İzinli ziyaretler'],
-      ['Doğrulanmış ciro', number_format($revenueCents / 100, 2, ',', '.').' ₺', 'Banka veya PAYTR onaylı gerçek siparişler'],
-      ['Gerçek satış adedi', number_format($orderCount, 0, ',', '.'), 'Doğrulanmış satışlar'],
-      ['Ortalama sipariş', number_format($averageCents / 100, 2, ',', '.').' ₺', 'Doğrulanmış satışlar'],
+      2=>['Doğrulanmış ciro', number_format($revenueCents / 100, 2, ',', '.').' ₺', 'Banka veya PAYTR onaylı gerçek siparişler'],
+      3=>['Gerçek satış adedi', number_format($orderCount, 0, ',', '.'), 'Doğrulanmış satışlar'],
+      4=>['Ortalama sipariş', number_format($averageCents / 100, 2, ',', '.').' ₺', 'Doğrulanmış satışlar'],
+      0=>['Ziyaretçi oturumu', number_format($visitors, 0, ',', '.'), 'İzinli oturumlar'],
+      1=>['Sayfa görüntüleme', number_format($pageViews, 0, ',', '.'), 'İzinli ziyaretler'],
     ] as $index => $item)
       <article class="analytics-kpi {{ $index === 2 ? 'is-featured' : '' }}">
         <span>{{ $item[0] }}</span>
@@ -65,6 +65,7 @@
     @endforeach
   </section>
 
+  <div class="newtic-editor-section-title"><h2>Satış ve ziyaretçi performansı</h2><p>Seçilen döneme ait doğrulanmış veriler</p></div>
   <div class="analytics-section-grid">
     <section class="analytics-card analytics-span-2">
       <div class="analytics-card-heading">

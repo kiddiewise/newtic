@@ -26,7 +26,7 @@
           @endif
         </div>
         <div class="blog-admin-post-info">
-          <strong>{{ $post->title }}</strong>
+          <a class="newtic-content-title" href="{{ route('admin.blog.posts.edit', $post) }}">{{ $post->title }}</a>
           <small>{{ $post->category?->name ?: 'Kategorisiz' }} · {{ $post->updated_at?->format('d.m.Y') }}</small>
         </div>
         <span class="blog-admin-status {{ $post->is_published && $post->published_at?->isPast() ? 'is-live' : '' }}">
