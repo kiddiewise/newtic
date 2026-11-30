@@ -46,7 +46,9 @@ final class FooterManagementTest extends TestCase {
         $this->patch(route('admin.footer.marks.update',$mark),['title'=>'Visa','sort_order'=>1,'is_active'=>1])->assertSessionHasErrors('authorization_confirmed');
         $this->patch(route('admin.footer.marks.update',$mark),['title'=>'Visa','sort_order'=>1,'is_active'=>1,'authorization_confirmed'=>1,'return_view'=>'footer'])->assertSessionHasNoErrors();
         $this->assertCount(1,MerchantFooterMark::visible('payment'));
-        $this->get(route('home'))->assertOk()->assertDontSee('alt="Visa"',false);
+        $this->get(route('home'))->assertOk()->assertSee('alt="Visa"',false)
+            ->assertDontSee('Bu internet sitesindeki ödeme hizmetleri PAYTR')
+            ->assertDontSee('alt="Mastercard"',false)->assertDontSee('alt="TROY"',false);
         $this->delete(route('admin.legal.marks.destroy',$mark),['return_view'=>'footer'])->assertSessionHasNoErrors();
         $this->assertDatabaseMissing('merchant_footer_marks',['id'=>$mark->id]);
         unset($data['logo']);$data['remove_logo']=1;$data['groups']=[];
@@ -54,6 +56,21 @@ final class FooterManagementTest extends TestCase {
         Storage::disk('public')->assertMissing(substr($path,8));
         $this->delete(route('admin.footer.pages.destroy',$page))->assertSessionHasNoErrors();
         $this->get(route('content.show','ornek'))->assertNotFound();
+    }
+    public function test_payment_logo_visibility_is_independent_of_paytr_live_configuration(): void {
+        config(['newtic.checkout_test_mode'=>true,'newtic.paytr_card_payments_enabled'=>false]);
+        $this->actingAs($this->admin());
+        foreach(['Visa','Mastercard','TROY'] as $i=>$title){
+            $mark=MerchantFooterMark::where('title',$title)->firstOrFail();
+            $this->patch(route('admin.footer.marks.update',$mark),['title'=>$title,'sort_order'=>$i,'is_active'=>1,'authorization_confirmed'=>1])->assertSessionHasNoErrors();
+        }
+        $this->get(route('home'))->assertOk()->assertSeeInOrder(['alt="Visa"','alt="Mastercard"','alt="TROY"'],false)
+            ->assertDontSee('Bu internet sitesindeki ödeme hizmetleri PAYTR');
+        $mark=MerchantFooterMark::where('title','Visa')->firstOrFail();
+        $this->patch(route('admin.footer.marks.update',$mark),['title'=>'Visa','sort_order'=>0,'is_active'=>0,'authorization_confirmed'=>1])->assertSessionHasNoErrors();
+        $this->get(route('home'))->assertOk()->assertDontSee('alt="Visa"',false)->assertSee('alt="Mastercard"',false);
+        MerchantFooterMark::where('title','Mastercard')->update(['use_authorized'=>false]);
+        $this->get(route('home'))->assertOk()->assertDontSee('alt="Mastercard"',false)->assertSee('alt="TROY"',false);
     }
     public function test_render_footer_browser_fixtures(): void {
         if(getenv('NEWTIC_ADMIN_RENDER_FIXTURES')!=='1'){$this->assertTrue(true);return;}
@@ -64,6 +81,7 @@ final class FooterManagementTest extends TestCase {
         $data=MerchantFooterSetting::defaults();
         $data['groups'][]=['title'=>'Özel bağlantılar','position'=>60,'links'=>[['target'=>'page:'.$page->id,'label'=>'Özel sayfa','url'=>'']]];
         MerchantFooterSetting::create(['id'=>1,'configuration'=>$data]);
+        MerchantFooterMark::where('type','payment')->update(['is_active'=>true,'use_authorized'=>true]);
         file_put_contents($directory.'/footer-store.html',$this->get(route('home'))->assertOk()->getContent());
     }
 }

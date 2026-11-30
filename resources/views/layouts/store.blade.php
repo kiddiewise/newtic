@@ -289,18 +289,20 @@
   <div class="container legal-footer-secondary">
     <div class="legal-footer-trust">
       <strong>{{ $footerConfig['payment_title'] }}</strong>
-      @if($livePaytr)
-        <div class="legal-footer-brand-badges" aria-label="Kartlı ödeme">
-          @forelse($merchantPaymentMarks as $mark)
+      @if($merchantPaymentMarks->isNotEmpty())
+        <div class="legal-footer-brand-badges legal-footer-payment-marks" aria-label="Ödeme markaları">
+          @foreach($merchantPaymentMarks as $mark)
             <span class="legal-footer-mark">
               @if($mark->verification_url)<a href="{{ $mark->verification_url }}" target="_blank" rel="noopener noreferrer">@endif
                 <img src="{{ asset($mark->image_path) }}" alt="{{ $mark->title }}" width="112" height="42" loading="lazy">
               @if($mark->verification_url)</a>@endif
             </span>
-          @empty
-            <span>Güvenli kartlı ödeme</span>
-          @endforelse
+          @endforeach
         </div>
+      @elseif($livePaytr)
+        <div class="legal-footer-brand-badges"><span>Güvenli kartlı ödeme</span></div>
+      @endif
+      @if($livePaytr)
         <p>Bu internet sitesindeki ödeme hizmetleri PAYTR Ödeme ve Elektronik Para Kuruluşu A.Ş. tarafından sağlanmaktadır.
           <a href="https://www.paytr.com/" target="_blank" rel="noopener noreferrer">PAYTR</a>
         </p>

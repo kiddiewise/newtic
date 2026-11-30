@@ -125,7 +125,15 @@ try{
    await footer.scrollIntoViewIfNeeded();
    assert.ok(await footer.getByText('Özel bağlantılar',{exact:true}).isVisible());
    assert.ok(await footer.locator('a[href$="/sayfa/ornek"]').isVisible());
-   assert.equal(await footer.locator('img[alt="Visa"]').count(),0);
+   for(const title of ['Visa','Mastercard','TROY']){
+     const logo=footer.locator('img[alt="'+title+'"]');
+     await logo.scrollIntoViewIfNeeded();
+     await logo.evaluate(img=>img.decode());
+     await logo.waitFor({state:'visible',timeout:5000});
+     const dimensions=await logo.evaluate(img=>({width:img.getBoundingClientRect().width,height:img.getBoundingClientRect().height,naturalWidth:img.naturalWidth}));
+     assert.ok(dimensions.width>=60&&dimensions.height>=24&&dimensions.naturalWidth>0,`${title} ${width}px: ${JSON.stringify(dimensions)}`);
+   }
+   assert.equal(await footer.getByText('Bu internet sitesindeki ödeme hizmetleri PAYTR',{exact:false}).count(),0);
    assert.ok(await footer.locator('[data-open-cookie-preferences]').isVisible());
    assert.ok(await footer.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'store footer overflow at '+width);
  }
