@@ -17,31 +17,37 @@ final class EdmLiveController extends Controller
 {
     public function index(Request $request)
     {
+        return response()->view('admin.edm-live',$this->workspaceData($request))->header('Cache-Control','private, no-store, max-age=0');
+    }
+
+    /** Read-only data, explicitly scoped to the selected order when embedded. */
+    public function workspaceData(Request $request, ?int $scopeOrderId=null): array
+    {
         $a=EdmLiveAccount::query()->find(1);
-        $orderId=$request->integer('order');
-        $search=$request->query('q','');
+        $orderId=$scopeOrderId??$request->integer('order');
+        $search=$scopeOrderId!==null?'':$request->query('q','');
         $search=is_string($search)?trim($search):'';
         if (!preg_match('/^[A-Za-z0-9-]{1,64}$/D',$search)) $search='';
         $orders=InvoiceDispatch::eligible()->where('is_test',false)
             ->when($orderId>0,fn($q)=>$q->where('orders.id',$orderId))
             ->when($search!=='',fn($q)=>$q->where('orders.order_number','like','%'.$search.'%'))
             ->whereNotExists(fn($q)=>$q->selectRaw('1')->from('edm_live_invoices as i')->whereColumn('i.order_id','orders.id'))
-            ->latest('id')->paginate(20,['id','order_number','status','total_cents','currency','invoice_type'],'orders')->withQueryString();
+            ->latest('id')->paginate(20,['id','order_number','status','total_cents','currency','invoice_type'],'orders',$scopeOrderId!==null?1:null)->withQueryString();
         $invoices=DB::table('edm_live_invoices as i')->join('orders as o','o.id','=','i.order_id')
             ->select('i.id','i.profile','i.invoice_number','i.load_state','i.send_state','i.portal_state','i.diagnostic','i.final_xml_sha256','i.final_pdf_sha256','o.order_number')
             ->when($orderId>0,fn($q)=>$q->where('i.order_id',$orderId))
             ->when($search!=='',fn($q)=>$q->where('o.order_number','like','%'.$search.'%'))
-            ->latest('i.id')->paginate(20,['*'],'invoices')->withQueryString();
+            ->latest('i.id')->paginate(20,['*'],'invoices',$scopeOrderId!==null?1:null)->withQueryString();
         $activeView=$request->query('view');
         if (!is_string($activeView)||!in_array($activeView,['waiting','records','settings'],true)) $activeView=$request->has('invoices')||($orderId>0&&$orders->total()===0&&$invoices->total()>0)?'records':'waiting';
-        return response()->view('admin.edm-live',['activeView'=>$activeView,'search'=>$search,'configured'=>$a!==null,'active'=>$a?->active??false,'endpoint'=>$a?->endpoint,
+        return ['activeView'=>$activeView,'search'=>$search,'configured'=>$a!==null,'active'=>$a?->active??false,'endpoint'=>$a?->endpoint,
             'merchantTitle'=>$a?->profile['title']??null,'orders'=>$orders,'invoices'=>$invoices,
-            'checkoutTest'=>(bool)config('newtic.checkout_test_mode',true)])->header('Cache-Control','private, no-store, max-age=0');
+            'checkoutTest'=>(bool)config('newtic.checkout_test_mode',true)];
     }
     private function back(string $message,bool $ok=true)
     {
         $view=request()->input('return_view');
-        $back=redirect()->route('admin.edm.live',is_string($view)&&in_array($view,['waiting','records','settings'],true)?['view'=>$view]:[]);
+        $back=\App\Support\OrderInvoiceReturn::redirect()??redirect()->route('admin.edm.live',is_string($view)&&in_array($view,['waiting','records','settings'],true)?['view'=>$view]:[]);
         return $ok?$back->with('success',$message):$back->withErrors(['edm'=>$message]);
     }
     private function failure(Throwable $e)

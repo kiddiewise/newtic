@@ -18,11 +18,17 @@ final class InvoiceCenterController extends Controller
 {
     public function index(Request $request): Response
     {
-        $orderId=$request->integer('order');
-        $search=$request->query('q','');
+        return response()->view('admin.invoices.index',$this->workspaceData($request))->header('Cache-Control','private, no-store, max-age=0');
+    }
+
+    /** Read-only, order-scoped data for the shared invoice panels. */
+    public function workspaceData(Request $request, ?int $scopeOrderId=null): array
+    {
+        $orderId=$scopeOrderId??$request->integer('order');
+        $search=$scopeOrderId!==null?'':$request->query('q','');
         $search=is_string($search)?trim($search):'';
         if (!preg_match('/^[A-Za-z0-9-]{1,64}$/D',$search)) $search='';
-        $filter=$request->query('state','all');
+        $filter=$scopeOrderId!==null?'all':$request->query('state','all');
         if (!is_string($filter) || !in_array($filter,['all','local','uncertain','observed'],true)) $filter='all';
         $query=DB::table('invoice_preparations as p')
             ->join('orders as o','o.id','=','p.order_id')
@@ -47,13 +53,13 @@ final class InvoiceCenterController extends Controller
             'a.profile','a.last_load_result','a.last_lookup_state','a.last_portal_state','a.last_portal_token',
             'a.last_gib_code','a.observed_invoice_number','a.last_lookup_at')
             ->selectRaw('CASE WHEN a.account_revision = ? AND o.is_test = ? THEN 1 ELSE 0 END AS can_reconcile',[$revision,true])
-            ->orderByDesc('p.id')->paginate(20)->withQueryString();
+            ->orderByDesc('p.id')->paginate(20,['*'],'page',$scopeOrderId!==null?1:null)->withQueryString();
         $pending=\App\Services\Invoices\InvoiceDispatch::pending()->when($orderId>0,fn($q)=>$q->where('orders.id',$orderId))->when($search!=='',fn($q)=>$q->where('orders.order_number','like','%'.$search.'%'))->select('id','order_number','status','total_cents','shipping_cents','currency')
             ->withCount(['items as missing_vat_count'=>fn($q)=>$q->whereNull('vat_rate')])
             ->with(['items'=>fn($q)=>$q->whereNull('vat_rate')->select('id','order_id','product_id','product_name','vat_rate'),'items.product:id,vat_rate'])
-            ->latest('id')->paginate(20,['*'],'waiting_page')->withQueryString();
+            ->latest('id')->paginate(20,['*'],'waiting_page',$scopeOrderId!==null?1:null)->withQueryString();
         $dispatches=DB::table('invoice_dispatch_requests as q')->join('orders as o','o.id','=','q.order_id')
-            ->when($orderId>0,fn($q)=>$q->where('q.order_id',$orderId))->when($search!=='',fn($q)=>$q->where('o.order_number','like','%'.$search.'%'))->select('q.id','q.order_id','q.state','q.diagnostic','o.order_number')->latest('q.id')->paginate(20,['*'],'queue_page')->withQueryString();
+            ->when($orderId>0,fn($q)=>$q->where('q.order_id',$orderId))->when($search!=='',fn($q)=>$q->where('o.order_number','like','%'.$search.'%'))->select('q.id','q.order_id','q.state','q.diagnostic','o.order_number')->latest('q.id')->paginate(20,['*'],'queue_page',$scopeOrderId!==null?1:null)->withQueryString();
         $activeView=$request->query('view');
         if (!is_string($activeView)||!in_array($activeView,['waiting','queue','records','settings'],true)) {
             $activeView=$request->has('state')||$request->has('page')?'records':($request->has('queue_page')?'queue':($orderId>0&&$pending->total()===0?($counts['all']>0?'records':($dispatches->total()>0?'queue':'waiting')):'waiting'));
@@ -88,12 +94,12 @@ final class InvoiceCenterController extends Controller
         $documents=DB::table('edm_order_documents')->whereIn('attempt_id',$attemptIds)->where('account_revision',$revision)->select('attempt_id','format','byte_count','signature_present')->get()->groupBy('attempt_id');
         $documentChecks=DB::table('edm_order_document_checks')->whereIn('attempt_id',$attemptIds)->where('account_revision',$revision)->get()->groupBy('attempt_id');
         $sendRequests=DB::table('edm_order_send_requests')->whereIn('attempt_id',$attemptIds)->where('account_revision',$revision)->select('attempt_id','state','diagnostic')->get()->keyBy('attempt_id');
-        return response()->view('admin.invoices.index',compact('activeView','search','documents','documentChecks','sendRequests','rows','counts','filter','pending','dispatches','auto','shippingVat','dispatchReady','canQueue','archiveMetadata','archiveCurrent','archiveLoadReady','archiveFinalReady','archiveAuto','archiveAutoFinal','archiveAutoIdentified','archiveAutoRequests','typeDecisions','merchantProfile','merchantScope'))
-            ->header('Cache-Control','private, no-store, max-age=0');
+        return compact('activeView','search','documents','documentChecks','sendRequests','rows','counts','filter','pending','dispatches','auto','shippingVat','dispatchReady','canQueue','archiveMetadata','archiveCurrent','archiveLoadReady','archiveFinalReady','archiveAuto','archiveAutoFinal','archiveAutoIdentified','archiveAutoRequests','typeDecisions','merchantProfile','merchantScope');
     }
 
-    private function workspaceBack(): RedirectResponse
+    private function workspaceBack(?int $singleOrder=null): RedirectResponse
     {
+        if ($back=\App\Support\OrderInvoiceReturn::redirect($singleOrder)) return $back;
         $view=request()->input('return_view');
         return redirect()->route('admin.invoices.index',is_string($view)&&in_array($view,['waiting','queue','records','settings'],true)?['view'=>$view]:[]);
     }
@@ -108,7 +114,7 @@ final class InvoiceCenterController extends Controller
             catch (\DomainException $e) {$failed[]='#'.$id.': '.$e->getMessage();}
         }
         $back=$count>0 && !$failed && $request->input('return_view')==='waiting'
-            ? redirect()->route('admin.invoices.index',['view'=>'queue']) : $this->workspaceBack();
+            ? redirect()->route('admin.invoices.index',['view'=>'queue']) : $this->workspaceBack(count($data['orders'])===1?(int)$data['orders'][0]:null);
         if ($count>0) $back->with('success',$count.' fatura oluşturma isteği kaydedildi. EDM sonucu işlem merkezinde gösterilecek.');
         if ($failed) $back->withErrors(['invoice'=>implode(' | ',$failed)]);
         return $back;
@@ -226,7 +232,7 @@ final class InvoiceCenterController extends Controller
             return $this->workspaceBack()->withErrors(['invoice'=>$message.' Fatura gönderilmedi.']);
         }
         catch(Throwable) {return $this->workspaceBack()->withErrors(['invoice'=>'Sipariş ön kontrolü doğrulanamadı. Fatura gönderilmedi.']);}
-        return response()->view('admin.invoices.order-preflight',['result'=>$r,'orderNumber'=>$order->order_number])
+        return response()->view('admin.invoices.order-preflight',['result'=>$r,'orderNumber'=>$order->order_number,'returnOrder'=>request()->input('return_view')==='order'?$order->id:null])
             ->header('Cache-Control','private, no-store, max-age=0');
     }
 

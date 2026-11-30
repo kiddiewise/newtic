@@ -1,7 +1,7 @@
 @extends('admin.layout')
 @section('title','Sipariş Fatura Ön Kontrolü | NEWTIC')
 @section('content')
-<div class="admin-page-heading"><div><p class="admin-eyebrow">FATURA YÖNETİMİ</p><h1>Belge türü ve e-Arşiv ön kontrolü</h1><p>{{ $orderNumber }}</p></div><a class="admin-secondary" href="{{ route('admin.invoices.index') }}">Fatura Merkezi</a></div>
+<div class="admin-page-heading"><div><p class="admin-eyebrow">FATURA YÖNETİMİ</p><h1>Belge türü ve e-Arşiv ön kontrolü</h1><p>{{ $orderNumber }}</p></div><a class="admin-secondary" href="{{ !empty($returnOrder) ? route('admin.orders.show',$returnOrder).'#order-invoice' : route('admin.invoices.index') }}">{{ !empty($returnOrder) ? 'Siparişe dön' : 'Fatura Merkezi' }}</a></div>
 <section class="admin-panel">
   <h2>{{ ['einvoice'=>'e-Fatura mükellefi','archive_candidate'=>'e-Arşiv adayı','archive_test_anonymous'=>'Sentetik bireysel e-Arşiv adayı','unknown'=>'Belge türü doğrulanamadı'][$result['type']] }}</h2>
   @if($result['metadata_saved']??false)<p role="status">Doğrulanan e-Arşiv bilgileri kaydedildi. Bu siparişin eski e-Fatura akışı kapatıldı.</p>@endif
