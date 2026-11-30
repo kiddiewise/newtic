@@ -4,7 +4,7 @@
 .admin-mobile-nav,.admin-mobile-more,.admin-mobile-nav-slider{display:none}
 .admin-mobile-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media(max-width:900px){
-  .admin-app-active{--admin-mobile-nav-height:76px}
+  .admin-app-active{--admin-mobile-nav-height:77px}
   .admin-app-active .admin-workspace{padding-bottom:calc(var(--admin-mobile-nav-height) + env(safe-area-inset-bottom,0px))}
   .admin-app-active .admin-dashboard-actions-first .admin-action-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
   .admin-app-active .admin-dashboard-actions-first .admin-action-grid a{min-height:86px}
@@ -28,7 +28,7 @@
   .admin-app-active .admin-mobile-nav-slider[hidden]{display:none!important}
   .admin-app-active .admin-mobile-nav-item{
     position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;
-    min-width:0;min-height:60px;border:0;background:transparent;border-radius:0;color:#718092;
+    min-width:0;min-height:60px;box-sizing:border-box;border:0;background:transparent;border-radius:0;color:#718092;
     font:400 11px/1.2 Montserrat,sans-serif;text-decoration:none;white-space:nowrap;cursor:pointer;padding:3px 1px;
   }
   .admin-app-active .admin-mobile-nav-item{transition:color .22s ease,transform .18s ease}
@@ -84,14 +84,14 @@
 /* A compact contextual action tray, visually separate from global navigation. */
 .newtic-order-quickbar{display:none}
 @media(max-width:900px){
-  .admin-app-active:has(.newtic-order-quickbar){--newtic-quickbar-height:60px}
+  .admin-app-active:has(.newtic-order-quickbar){--newtic-quickbar-height:64px}
   .admin-app-active:has(.newtic-order-quickbar) .admin-workspace{
-    padding-bottom:calc(var(--admin-mobile-nav-height,76px) + var(--newtic-quickbar-height) + env(safe-area-inset-bottom,0px));
+    padding-bottom:calc(var(--admin-mobile-nav-height,77px) + var(--newtic-quickbar-height) + env(safe-area-inset-bottom,0px));
   }
   .admin-app-active .newtic-order-quickbar{
-    position:fixed;inset:auto 0 calc(var(--admin-mobile-nav-height,76px) + env(safe-area-inset-bottom,0px));z-index:64;
+    position:fixed;inset:auto 0 calc(var(--admin-mobile-nav-height,77px) + env(safe-area-inset-bottom,0px));z-index:64;
     display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;
-    height:var(--newtic-quickbar-height,60px);box-sizing:border-box;
+    height:var(--newtic-quickbar-height,64px);box-sizing:border-box;
     padding:5px max(10px,env(safe-area-inset-right,0px)) 5px max(10px,env(safe-area-inset-left,0px));
     border-top:1px solid #e6ebef;border-radius:15px 15px 0 0;background:#fff;color:#092037;
     box-shadow:0 -6px 22px rgb(9 32 55 / 7%);
@@ -103,33 +103,53 @@
   }
   .newtic-quick-icon{position:relative;display:grid;place-items:center;width:20px;height:20px;flex:none;color:#315e85}
   .admin-app-active .newtic-order-quickbar .newtic-quick-icon .admin-icon{width:19px;height:19px;stroke-width:1.7}
-  .newtic-quick-label{font:600 10.5px/1.2 "Plus Jakarta Sans",Montserrat,sans-serif;max-width:100%;overflow-wrap:normal}
+  .newtic-quick-label{font:600 10.5px/1.2 "Plus Jakarta Sans",Montserrat,sans-serif;max-width:100%;overflow-wrap:anywhere;text-wrap:balance}
   .admin-app-active .newtic-order-quickbar .is-ready{background:#f0f8f4;border-color:#e1eee6;color:#196849}
   .newtic-quick-action.is-ready .newtic-quick-icon{color:#196849}
   .newtic-quick-icon i{position:absolute;right:-4px;top:-1px;width:7px;height:7px;border:1.5px solid #f0f8f4;border-radius:50%;background:#20845e;box-sizing:content-box}
   .admin-app-active .newtic-order-quickbar .newtic-quick-action:active{background:#e8edf3;transform:scale(.97)}
   .admin-app-active .newtic-order-quickbar .newtic-quick-action:focus-visible{outline:2px solid #315e85;outline-offset:1px}
-  .admin-app-active.admin-sidebar-open .newtic-order-quickbar{visibility:hidden;pointer-events:none}
-  .newtic-order-detail #order-invoice,.newtic-order-detail #order-shipping{scroll-margin-top:150px;scroll-margin-bottom:160px}
+  .admin-app-active.admin-sidebar-open .newtic-order-quickbar,.admin-app-active.admin-more-open .newtic-order-quickbar{visibility:hidden;pointer-events:none}
+  .newtic-order-detail #order-invoice,.newtic-order-detail #order-shipping{scroll-margin-top:150px;scroll-margin-bottom:calc(150px + env(safe-area-inset-bottom,0px))}
 }
 @media(max-width:350px){
-  .admin-app-active .newtic-order-quickbar{gap:4px;padding-inline:6px}
+  .admin-app-active .newtic-order-quickbar{gap:4px;padding-inline:max(6px,env(safe-area-inset-left,0px)) max(6px,env(safe-area-inset-right,0px))}
   .newtic-quick-label{font-size:10px}
 }
 @media(prefers-reduced-motion:reduce){.admin-app-active .newtic-order-quickbar .newtic-quick-action{transition:none}}
+
+/* Compact, non-blocking feedback. A moving segment means unknown duration,
+   a full bar is reserved for a PDF whose response and signature were checked. */
 .newtic-operation-progress{
-  position:fixed;z-index:120;top:18px;left:50%;transform:translateX(-50%);width:min(390px,calc(100% - 28px));
-  padding:15px 17px;background:#fff;color:#172b40;border:1px solid #dce4eb;border-radius:14px;
-  box-shadow:0 12px 38px rgb(9 32 55 / 18%);font:600 13px/1.45 "Plus Jakarta Sans",sans-serif;
+  position:fixed;z-index:120;top:max(12px,env(safe-area-inset-top,0px));left:50%;
+  transform:translateX(-50%);width:min(390px,calc(100% - 28px));box-sizing:border-box;
+  padding:13px 42px 13px 14px;background:#fff;color:#172b40;border:1px solid #dce4eb;border-radius:12px;
+  box-shadow:0 8px 28px rgb(9 32 55 / 14%);font:600 13px/1.45 "Plus Jakarta Sans",sans-serif;
 }
-.newtic-operation-progress[hidden]{display:none}
-.newtic-operation-progress-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.newtic-operation-progress progress{display:block;width:100%;height:7px;margin-top:11px;border:0;border-radius:10px;background:#e7eee9;accent-color:#169653;overflow:hidden}
-.newtic-operation-progress progress::-webkit-progress-bar{background:#e7eee9;border-radius:10px}
-.newtic-operation-progress progress::-webkit-progress-value{background:#169653;border-radius:10px;transition:width .2s ease}
-.newtic-operation-progress progress::-moz-progress-bar{background:#169653;border-radius:10px}
-.newtic-operation-progress small{display:block;color:#627487;margin-top:6px;font-size:11px;font-weight:500}
-.newtic-operation-progress.is-error progress{display:none}
-.newtic-operation-progress.is-error{border-color:#c96b60}
-.newtic-operation-progress.is-error small{color:#a03a31}
-@media(prefers-reduced-motion:reduce){.newtic-operation-progress progress::-webkit-progress-value{transition:none}}
+.newtic-operation-progress[hidden],.newtic-operation-close[hidden]{display:none}
+.newtic-operation-progress-head{display:flex;align-items:center;gap:10px;min-width:0}
+.newtic-operation-title{overflow-wrap:anywhere}
+.newtic-operation-symbol{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:12px;background:#f2f5f8;font:28px/1 "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+.newtic-operation-progress[data-state=pending] .newtic-operation-symbol{animation:newtic-emoji-wait 1.6s ease-in-out infinite}
+.newtic-operation-progress[data-state=confirmed] .newtic-operation-symbol{background:#e8f5ed;animation:newtic-emoji-done .38s ease-out both}
+.newtic-operation-progress:is([data-state=unknown],[data-state=review]) .newtic-operation-symbol{background:#fff2d9}
+.newtic-operation-progress small{display:block;color:#526579;margin:0 0 0 54px;font:500 11px/1.55 Montserrat,sans-serif;overflow-wrap:anywhere}
+@keyframes newtic-emoji-wait{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+@keyframes newtic-emoji-done{0%{transform:scale(.88)}65%{transform:scale(1.08)}100%{transform:scale(1)}}
+.newtic-operation-progress.is-motion-paused :is(.newtic-operation-symbol,.newtic-operation-meter span){animation-play-state:paused}
+.newtic-operation-close{position:absolute;right:0;top:3px;width:44px;height:44px;border:0;background:transparent;color:#526579;font:400 24px/1 system-ui,sans-serif;cursor:pointer;border-radius:8px}
+.newtic-operation-close:focus-visible{outline:2px solid #315e85;outline-offset:-4px}
+.newtic-operation-meter{display:none;height:4px;border-radius:4px;background:#e5eee9;overflow:hidden;margin:11px -27px 0 0}
+.newtic-operation-progress:is([data-state=pending],[data-state=confirmed]) .newtic-operation-meter{display:block}
+.newtic-operation-meter span{display:block;width:100%;height:100%;border-radius:4px;background:#18866b}
+.newtic-operation-progress[data-state=pending] .newtic-operation-meter span{width:32%;animation:newtic-operation-scan 1.35s ease-in-out infinite}
+@keyframes newtic-operation-scan{from{transform:translateX(-100%)}to{transform:translateX(315%)}}
+.admin-body [data-order-progress][aria-busy=true] [aria-disabled=true]{opacity:.65;cursor:wait}
+@media(max-width:900px){
+  html:has(.newtic-order-quickbar){scroll-padding-bottom:calc(153px + env(safe-area-inset-bottom,0px))}
+}
+@media(prefers-reduced-motion:reduce){
+  .newtic-operation-progress[data-state=pending] .newtic-operation-meter span{animation:none;transform:none}
+  .newtic-operation-progress .newtic-operation-symbol{animation:none!important;transform:none}
+  .admin-app-active .newtic-order-quickbar .newtic-quick-action:active{transform:none}
+}

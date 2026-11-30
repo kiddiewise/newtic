@@ -101,6 +101,8 @@ final class AdminOrderDocumentTest extends TestCase
             ->assertSee('newtic-order-quickbar', false)
             ->assertSee('newtic-quick-label', false)
             ->assertSee('newtic-quick-icon', false)
+            ->assertSee('id="order-shipping" tabindex="-1"', false)
+            ->assertSee('id="order-invoice" tabindex="-1"', false)
             ->assertSeeInOrder(['data-mobile-order-process', 'newtic-detail-overview', 'id="order-payment"', 'id="order-invoice"', 'newtic-order-quickbar'], false)
             ->assertSee('Kargo barkodu')
             ->assertSee('Fatura oluştur')

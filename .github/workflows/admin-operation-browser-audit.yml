@@ -1,0 +1,27 @@
+name: Admin operation browser audit
+on:
+  pull_request:
+    paths:
+      - 'resources/js/admin-operation-*.js'
+      - 'resources/css/admin-mobile-navigation.css'
+      - 'resources/views/admin/orders/show.blade.php'
+      - 'scripts/admin-operation-browser-audit.mjs'
+      - '.github/workflows/admin-operation-browser-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated browser tooling
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Run synthetic browser fixture
+        run: node scripts/admin-operation-browser-audit.mjs

@@ -187,7 +187,7 @@
       @endif
     </section>
   @if(in_array($order->status,\App\Services\Invoices\InvoiceDispatch::STATUSES,true))
-    <section class="admin-panel newtic-order-invoice-panel" id="order-invoice">
+    <section class="admin-panel newtic-order-invoice-panel" id="order-invoice" tabindex="-1">
       <div class="admin-editor-heading"><span class="admin-editor-heading-icon"><x-admin-icon name="file-text"/></span><div><h2>Fatura işlemleri</h2></div></div>
       @if($quickInvoiceRecord)<a class="newtic-invoice-record" href="{{ $quickInvoiceUrl }}">
         <span><strong>{{ ($quickLiveFinal || $quickTestDocument) ? 'Belge hazır' : 'Fatura işlem kaydı mevcut' }}</strong><small>{{ $order->is_test ? 'Test belgesi · Resmî belge değildir' : 'EDM fatura yönetimi' }}</small></span>
@@ -297,7 +297,7 @@
       @include('admin.returns.order-panel')
     </div>
     <div class="admin-order-detail-sidebar">
-      <div id="order-shipping">
+      <div id="order-shipping" tabindex="-1">
         @include('admin.orders.shipping-integration')
     @if(in_array($order->status, ['shipped', 'out_for_delivery', 'completed'], true) && !$order->shippingShipment)
     <section class="admin-panel admin-shipping-editor">
