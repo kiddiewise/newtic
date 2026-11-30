@@ -251,7 +251,7 @@
   $footerGroups=\App\Models\MerchantFooterSetting::publicGroups($footerConfig,$publishedLegalPages);
   $footerBlocks=collect(array_merge([['kind'=>'brand','position'=>$footerConfig['brand_position']],['kind'=>'service','position'=>$footerConfig['service_position']]],array_map(fn($g)=>['kind'=>'group']+$g,$footerGroups)))->sortBy('position');
 @endphp
-<footer class="site-footer legal-site-footer managed-site-footer" style="@if($footerConfig['background']) --footer-bg:{{ $footerConfig['background'] }};@endif @if($footerConfig['text_color']) --footer-text:{{ $footerConfig['text_color'] }};@endif @if($footerConfig['heading_color']) --footer-heading:{{ $footerConfig['heading_color'] }};@endif">
+<footer id="store-footer" class="site-footer legal-site-footer managed-site-footer" style="@if($footerConfig['background']) --footer-bg:{{ $footerConfig['background'] }};@endif @if($footerConfig['text_color']) --footer-text:{{ $footerConfig['text_color'] }};@endif @if($footerConfig['heading_color']) --footer-heading:{{ $footerConfig['heading_color'] }};@endif">
   <div class="container legal-footer-primary" style="--footer-columns:{{ min(5,max(1,$footerBlocks->count())) }}">
     @foreach($footerBlocks as $block)
       @if($block['kind']==='brand')

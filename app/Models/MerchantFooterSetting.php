@@ -2,7 +2,7 @@
 namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 final class MerchantFooterSetting extends Model {
-    protected $fillable=['configuration'];
+    protected $fillable=['id','configuration'];
     protected $casts=['configuration'=>'array'];
     public static function defaults(): array {
         $link=fn($target,$label='')=>['target'=>$target,'label'=>$label,'url'=>''];

@@ -1,0 +1,6 @@
+<form class="admin-form" method="POST" action="{{ $page?route('admin.footer.pages.update',$page):route('admin.footer.pages.store') }}">@csrf @if($page) @method('PATCH') @endif
+<label>Sayfa başlığı<input name="title" maxlength="180" required value="{{ $page?->title }}"></label>
+<label>Sayfa adresi (slug)<input name="slug" maxlength="80" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required value="{{ $page?->slug }}" placeholder="ornek-sayfa"><small>Adres: /sayfa/ornek-sayfa</small></label>
+<label>İçerik<textarea name="body" rows="8" maxlength="50000" required>{{ $page?->body }}</textarea></label><label class="admin-check"><input type="hidden" name="is_published" value="0"><input type="checkbox" name="is_published" value="1" @checked($page?->is_published)> Yayınla</label>
+@if($page?->is_published)<a href="{{ route('content.show',$page->slug) }}" target="_blank" rel="noopener noreferrer" class="admin-secondary">Sayfayı görüntüle</a>@endif
+<button type="submit" class="admin-primary">Sayfayı kaydet</button></form>
