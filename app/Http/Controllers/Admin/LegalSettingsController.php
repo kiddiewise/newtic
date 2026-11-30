@@ -42,7 +42,7 @@ final class LegalSettingsController extends Controller
 
         MerchantLegalProfile::query()->updateOrCreate(['id' => 1], $data);
 
-        return redirect()->route('admin.legal.index')
+        return redirect()->route(request()->input('return_view')==='footer'?'admin.footer.index':'admin.legal.index')
             ->with('success', 'Satıcı ve iletişim bilgileri kaydedildi.');
     }
 
@@ -74,7 +74,7 @@ final class LegalSettingsController extends Controller
             'published_at' => $publish ? ($changed || !$existing?->is_published ? now() : $existing->published_at) : null,
         ]);
 
-        return redirect()->route('admin.legal.index')->withFragment($slug)
+        return redirect()->route(request()->input('return_view')==='footer'?'admin.footer.index':'admin.legal.index')->withFragment($slug)
             ->with('success', $publish ? 'Yasal sayfa yayınlandı. Metin hukuki onaydan geçirilmeli.' : 'Sayfa taslak olarak kaydedildi.');
     }
 }

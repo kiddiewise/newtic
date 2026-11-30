@@ -59,6 +59,7 @@
       ['label' => 'Menüler', 'name' => 'admin.menus.mega-menu.edit', 'active' => 'admin.menus.*', 'icon' => 'menu'],
       ['label' => 'Blog & Rehber', 'name' => 'admin.blog.posts.index', 'active' => 'admin.blog.*', 'icon' => 'layers'],
       ['label' => 'Duyurular', 'name' => 'admin.announcements.index', 'active' => 'admin.announcements.*', 'icon' => 'mail'],
+      ['label' => 'Footer Yönetimi', 'name' => 'admin.footer.index', 'active' => 'admin.footer.*', 'icon' => 'layout'],
       ['label' => 'Logolar ve Görünüm', 'name' => 'admin.appearance.edit', 'active' => 'admin.appearance.*', 'icon' => 'image'],
       ['label' => 'Fatura Yönetimi', 'name' => 'admin.invoices.index', 'active' => 'admin.invoices.*', 'icon' => 'file-text'],
       ['label' => 'Fatura Entegrasyonları', 'name' => 'admin.edm.edit', 'active' => 'admin.edm.*', 'icon' => 'settings'],
@@ -81,7 +82,7 @@
     ['label'=>'Günlük Operasyon','primary'=>true,'routes'=>['admin.orders.index','admin.shipping-operations.index','admin.invoices.index','admin.products.index']],
     ['label'=>'Ürün & Sipariş Yönetimi','routes'=>['admin.returns.index','admin.payment-notifications.index','admin.categories.index','admin.stock','admin.reviews.index','admin.product-badges.index','admin.product-imports.index']],
     ['label'=>'Büyüme ve Analiz','routes'=>['admin.analytics','admin.reports','admin.customers','admin.marketing.index','admin.google-merchant.edit']],
-    ['label'=>'Mağaza ve İçerik','routes'=>['admin.index','admin.menus.mega-menu.edit','admin.blog.posts.index','admin.announcements.index','admin.appearance.edit','admin.seo.edit','admin.redirects.index']],
+    ['label'=>'Mağaza ve İçerik','routes'=>['admin.index','admin.menus.mega-menu.edit','admin.blog.posts.index','admin.announcements.index','admin.appearance.edit','admin.footer.index','admin.seo.edit','admin.redirects.index']],
     ['label'=>'Sistem Ayarları','routes'=>['admin.bank-accounts.index','admin.edm.edit','admin.paytr-settings.edit','admin.shipping-integrations.index','admin.store-settings.edit','admin.pwa.index','admin.email-center.index','admin.google-login.edit','admin.legal.index','admin.system-health','admin.software-updates.index','admin.security']],
   ];
   $menuGroups = collect($navigationOrder)->map(fn($group)=>[

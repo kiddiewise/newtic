@@ -218,7 +218,7 @@ final class MerchantLegalComplianceTest extends TestCase
             ->assertRedirect(route('admin.login'));
         $this->actingAs(User::factory()->create());
         $this->post(route('admin.legal.marks.store'), $payload)->assertForbidden();
-        $this->assertDatabaseCount('merchant_footer_marks', 0);
+        $this->assertSame(0, MerchantFooterMark::query()->where('type','trust')->count());
 
         $this->actingAs($this->admin());
 
@@ -226,18 +226,18 @@ final class MerchantLegalComplianceTest extends TestCase
         unset($missingProof['verification_url']);
         $this->post(route('admin.legal.marks.store'), $missingProof)
             ->assertSessionHasErrors('verification_url');
-        $this->assertDatabaseCount('merchant_footer_marks', 0);
+        $this->assertSame(0, MerchantFooterMark::query()->where('type','trust')->count());
 
         $noPermission = $payload;
         unset($noPermission['authorization_confirmed']);
         $this->post(route('admin.legal.marks.store'), $noPermission)
             ->assertSessionHasErrors('authorization_confirmed');
-        $this->assertDatabaseCount('merchant_footer_marks', 0);
+        $this->assertSame(0, MerchantFooterMark::query()->where('type','trust')->count());
 
         $this->post(route('admin.legal.marks.store'), $payload)
             ->assertRedirect(route('admin.legal.index'))->assertSessionHasNoErrors();
         $this->assertCount(1, MerchantFooterMark::visible('trust'));
-        $mark = MerchantFooterMark::firstOrFail();
+        $mark = MerchantFooterMark::query()->where('type','trust')->firstOrFail();
         Storage::disk('public')->assertExists(substr($mark->image_path, strlen('storage/')));
 
         $this->get(route('home'))->assertOk()
