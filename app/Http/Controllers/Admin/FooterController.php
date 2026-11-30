@@ -6,7 +6,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use Illuminate\Support\Str;
 
 final class FooterController extends Controller {
     public function index(){
@@ -70,7 +69,7 @@ final class FooterController extends Controller {
     }
     public function deletePage(MerchantContentPage $page){
         $config=MerchantFooterSetting::current();
-        foreach($config['groups'] as $group)foreach($group['links'] as $link)if($link['target']==='page:'.$page->id)
+        foreach($config['groups'] as $group)foreach($group['links']??[] as $link)if($link['target']==='page:'.$page->id)
             return back()->withErrors(['page'=>'Önce footer bağlantısını kaldırın.']);
         $page->delete();return redirect()->route('admin.footer.index')->withFragment('footer-pages')->with('success','Sayfa kaldırıldı.');
     }

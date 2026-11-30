@@ -19,7 +19,7 @@
 <label>En alt telif / bilgi satırı<input name="copyright" maxlength="300" value="{{ old('copyright',$config['copyright']??('© '.date('Y').' '.\App\Support\StoreIdentity::name().' · Tüm hakları saklıdır · NEWTIC')) }}"></label>
 </section>
 <section class="admin-panel"><div class="admin-panel-title"><h2>Başlıklar ve bağlantılar</h2><button class="admin-secondary" type="button" data-footer-add-group>+ Başlık ekle</button></div><p class="admin-description">Sırası küçük olan sütun önce gelir. Sayfa seçin veya özel URL ekleyin. Yayınlanmış yasal sayfalar ve çerez tercihleri erişilebilir kalır.</p>
-<div data-footer-groups>@foreach(old('groups',$config['groups']) as $gi=>$group) @include('admin.footer.group',compact('gi','group')) @endforeach</div>
+<div data-footer-groups>@foreach($config['groups'] as $gi=>$group) @include('admin.footer.group',compact('gi','group')) @endforeach</div>
 <template data-footer-group-template>@include('admin.footer.group',['gi'=>0,'group'=>['title'=>'','position'=>60,'links'=>[]]])</template>
 <template data-footer-link-template>@include('admin.footer.link',['gi'=>0,'li'=>0,'link'=>['target'=>'route:home','label'=>'','url'=>'']])</template>
 </section>
