@@ -13,7 +13,7 @@
 @if($activeView!=='settings')
 <form method="GET" action="{{ route('admin.edm.live') }}" class="invoice-search"><input type="hidden" name="view" value="{{ $activeView }}"><label for="live-invoice-search">Sipariş numarası</label><input id="live-invoice-search" name="q" value="{{ $search }}" maxlength="64" placeholder="Sipariş numarası ara" autocomplete="off"><button class="admin-primary" type="submit">Ara</button>@if($search||request()->integer('order'))<a class="admin-secondary" href="{{ route('admin.edm.live',['view'=>$activeView]) }}">Temizle</a>@endif</form>
 @endif
-<section class="admin-panel invoice-workspace-panel" id="edm-live-order-actions" @if($activeView!=='waiting') hidden @endif>
+<section class="admin-panel invoice-workspace-panel" id="edm-live-order-actions" style="scroll-margin-top:100px" @if($activeView!=='waiting') hidden @endif>
   <h2>Fatura bekleyen gerçek siparişler</h2>
   <p>Alıcının mükellefiyeti EDM üzerinden sorgulanır. Kimlik vermeyen vergi mükellefi olmayan nihai tüketici için ayrı onay gerekir. Eksik KDV/sevk bilgileri otomatik işlenmez. İlk canlı belgeyi kontrol ederek gönderin.</p>
   @forelse($orders as $order)
@@ -38,7 +38,7 @@
   @forelse($invoices as $invoice)
     <article class="invoice-item">
     <div class="admin-detail-line"><span>{{ $invoice->order_number }} · {{ $invoice->profile }} · {{ $invoice->invoice_number ?? 'Numara doğrulanmadı' }}</span><strong>{{ ['draft_acknowledged'=>'Taslak kabul edildi','transport_started'=>'İşlem başladı','unconfirmed'=>'Belirsiz'][$invoice->load_state] ?? $invoice->load_state }}</strong></div>
-    <p>Gönderim: {{ ['accepted_for_processing'=>'EDM kabul etti','confirmed_via_readback'=>'EDM belge sorgusuyla doğrulandı','transport_started'=>'Gönderim başladı','unconfirmed'=>'Belirsiz'][$invoice->send_state] ?? 'Başlatılmadı' }} · Durum: {{ $invoice->portal_state ?? 'Sorgulanmadı' }} {{ $invoice->diagnostic ?? '' }}</p>
+    <p class="invoice-status-line">Gönderim: {{ ['accepted_for_processing'=>'EDM kabul etti','confirmed_via_readback'=>'EDM belge sorgusuyla doğrulandı','transport_started'=>'Gönderim başladı','unconfirmed'=>'Belirsiz'][$invoice->send_state] ?? 'Başlatılmadı' }} · Durum: {{ $invoice->portal_state ?? 'Sorgulanmadı' }} {{ $invoice->diagnostic ?? '' }}</p>
     @if($invoice->invoice_number || in_array($invoice->load_state,['unconfirmed','transport_started'],true))
       <form method="POST" action="{{ route('admin.edm.live.refresh',['invoice'=>$invoice->id]) }}" data-order-progress="Fatura durumu sorgulanıyor">@csrf<input type="hidden" name="return_view" value="records"> <button type="submit" class="admin-secondary">Durum ve belgeleri sorgula</button></form>
     @endif

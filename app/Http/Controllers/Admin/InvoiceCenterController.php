@@ -107,7 +107,8 @@ final class InvoiceCenterController extends Controller
             try {$dispatch->enqueue((int)$id,$request->user()->id,isset($data['shipping_rate'])?(int)$data['shipping_rate']:null,'manual',isset($data['missing_product_rate'])?(int)$data['missing_product_rate']:null);$count++;}
             catch (\DomainException $e) {$failed[]='#'.$id.': '.$e->getMessage();}
         }
-        $back=$this->workspaceBack();
+        $back=$count>0 && !$failed && $request->input('return_view')==='waiting'
+            ? redirect()->route('admin.invoices.index',['view'=>'queue']) : $this->workspaceBack();
         if ($count>0) $back->with('success',$count.' fatura oluşturma isteği kaydedildi. EDM sonucu işlem merkezinde gösterilecek.');
         if ($failed) $back->withErrors(['invoice'=>implode(' | ',$failed)]);
         return $back;

@@ -67,3 +67,11 @@
   .invoice-workspace .invoice-action-grid>*{flex:1 1 120px;min-width:0}
   .invoice-action-grid form button{width:100%}
 }
+.invoice-status-line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:10px;border:1px solid var(--invoice-border);border-radius:8px;background:#f6f8fa;font:500 12px/1.5 Montserrat,sans-serif;overflow-wrap:anywhere}
+.invoice-status-line strong{color:#163b55;text-align:right;font-weight:700;min-width:0}
+.invoice-status-line small{grid-column:1/-1;font-size:11px;color:var(--invoice-muted)}
+.invoice-item-action .admin-form{margin:8px 0}
+.invoice-item-action .admin-form .admin-primary{width:100%}
+.invoice-item-action details:not(.invoice-option){padding:6px 0;border-top:1px solid var(--invoice-border)}
+.invoice-item-action details:not(.invoice-option)>summary{cursor:pointer;min-height:36px;padding:8px 0;box-sizing:border-box;font-size:12px;font-weight:600;color:#31506b;overflow-wrap:anywhere}
+@media(max-width:380px){.invoice-amount{white-space:normal;text-align:right}.invoice-item-head{flex-wrap:wrap}.invoice-item-head>.invoice-amount{margin-left:auto}.invoice-workspace-nav a{font-size:10px}}

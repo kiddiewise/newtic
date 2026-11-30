@@ -17,9 +17,9 @@
   @if($activeView!=='settings')
     <form method="GET" action="{{ route('admin.invoices.index') }}" class="invoice-search"><input type="hidden" name="view" value="{{ $activeView }}">@if($activeView==='records')<input type="hidden" name="state" value="{{ $filter }}">@endif<label for="invoice-search">Sipariş numarası</label><input id="invoice-search" name="q" value="{{ $search }}" maxlength="64" placeholder="Sipariş numarası ara" autocomplete="off"><button class="admin-primary" type="submit">Ara</button>@if($search||request()->integer('order'))<a class="admin-secondary" href="{{ route('admin.invoices.index',['view'=>$activeView]) }}">Temizle</a>@endif</form>
   @endif
-  @if($activeView==='waiting' && !$dispatchReady)<p class="invoice-notice" role="status">EDM doğrulaması bekleniyor. Fatura istekleri kayıt altına alınabilir; doğrulama olmadan gönderilmez. <a href="{{ route('admin.invoices.index',array_merge($scope,['view'=>'settings'])) }}">Ayarları aç</a></p>@endif
+  @if($activeView==='waiting' && !$dispatchReady)<p class="invoice-notice" role="status">EDM doğrulaması bekleniyor. Fatura oluşturma ve gönderim koşulları kontrol edilir. <a href="{{ route('admin.invoices.index',array_merge($scope,['view'=>'settings'])) }}">Ayarları aç</a></p>@endif
 <section class="admin-panel invoice-workspace-panel" id="invoice-waiting" @if($activeView!=='waiting') hidden @endif>
-  <div class="invoice-panel-heading"><div><h2>Fatura bekleyen siparişler</h2><p>{{ $pending->total() }} uygun test siparişi · Tekli veya toplu işlem</p></div></div>
+  <div class="invoice-panel-heading"><div><h2>Fatura kesilmesi bekleyen siparişler</h2><p>{{ $pending->total() }} uygun sipariş · Tekli veya toplu işlem</p></div></div>
   <form method="POST" id="invoice-bulk" action="{{ route('admin.invoices.create') }}" data-order-progress="Fatura oluşturma isteği gönderiliyor">@csrf<input type="hidden" name="return_view" value="waiting"></form>
   <details class="invoice-option invoice-bulk-options" id="invoice-bulk-options"><summary><span>Toplu faturalandırma</span><span class="invoice-selection" data-invoice-selection>Seçim yapın</span></summary><div class="admin-form">
     <label>Kargo KDV oranı (gerekirse)<select name="shipping_rate" form="invoice-bulk"><option value="">Kayıtlı oranı kullan</option>@foreach([1,10,20] as $rate)<option value="{{ $rate }}">%{{ $rate }}</option>@endforeach</select></label>
@@ -38,7 +38,22 @@
       @if(isset($typeDecisions[$order->id]))
         <p role="status">Otomatik belge türü: {{ ['einvoice'=>'e-Fatura','archive_candidate'=>'e-Arşiv adayı','unknown'=>'Doğrulanamadı'][$typeDecisions[$order->id]->document_type] ?? 'Bilinmiyor' }} · {{ ['einvoice_test_ready'=>'Test rotası doğrulandı','einvoice_route_unverified'=>'Bu alıcının test rotası henüz doğrulanmadı','archive_identity_review'=>'Kimlikli e-Arşiv rotası inceleme bekliyor','archive_metadata_required'=>'e-Arşiv ödeme/sevk onayı gerekiyor','identity_required'=>'Kimlik bilgisi eksik veya geçersiz','taxpayer_unverified'=>'Mükellefiyet doğrulanamadı'][$typeDecisions[$order->id]->route_state] ?? 'Kontrol gerekli' }}</p>
       @endif
-      <details class="invoice-item-action" @if(request()->integer('order')===$order->id) open @endif><summary>Fatura işlemleri ve ön kontrol</summary>
+      <details class="invoice-item-action" @if(request()->integer('order')===$order->id) open @endif><summary>{{ isset($archiveMetadata[$order->id]) ? 'e-Arşiv işlemlerini aç' : ($canQueue ? 'Fatura oluştur / Ön kontrol' : 'Fatura ayrıntılarını aç') }}</summary>
+      <form method="POST" action="{{ route('admin.invoices.create') }}" data-order-progress="Fatura oluşturma isteği gönderiliyor" class="admin-form">@csrf<input type="hidden" name="return_view" value="waiting">
+        <input type="hidden" name="orders[]" value="{{ $order->id }}">
+        @if($order->shipping_cents>0)
+          <label>Kargo KDV<select name="shipping_rate" @required($shippingVat===null)><option value="">Oran seçin</option>@foreach([1,10,20] as $rate)<option value="{{ $rate }}" @selected((int)$shippingVat===$rate)>%{{ $rate }}</option>@endforeach</select></label>
+        @endif
+        @if($order->missing_vat_count>0)
+          <p role="status">{{ $order->missing_vat_count }} ürün satırında geçmiş KDV kaydı eksik.</p>
+          @foreach($order->items as $item)
+            <small>{{ $item->product_name }} — Güncel ürün KDV: {{ $item->product?->vat_rate!==null ? '%'.$item->product->vat_rate : 'Bilinmiyor' }}</small>
+          @endforeach
+          <label>Eksik ürün KDV oranını onayla<select name="missing_product_rate" required><option value="">Oran seçin</option>@foreach([1,10,20] as $rate)<option value="{{ $rate }}">%{{ $rate }}</option>@endforeach</select></label>
+          <small>Seçilen oran sadece yukarıdaki eksik satırlara uygulanır. Mevcut oranlar korunur.</small>
+        @endif
+        <button type="submit" class="admin-primary" @disabled(!$canQueue||isset($archiveMetadata[$order->id]))>Fatura oluştur</button>
+      </form>
       @if($dispatchReady && !isset($archiveMetadata[$order->id]) && $merchantScope)
         <details><summary>e-Fatura test alıcı rotasını doğrula</summary>
           <form method="POST" action="{{ route('admin.invoices.einvoice-route',['order'=>$order->id]) }}" class="admin-form">@csrf<input type="hidden" name="return_view" value="waiting">
@@ -110,21 +125,6 @@
           </form>
         </details>
       @endif
-      <form method="POST" action="{{ route('admin.invoices.create') }}" data-order-progress="Fatura oluşturma isteği gönderiliyor" class="admin-form">@csrf<input type="hidden" name="return_view" value="waiting">
-        <input type="hidden" name="orders[]" value="{{ $order->id }}">
-        @if($order->shipping_cents>0)
-          <label>Kargo KDV<select name="shipping_rate" @required($shippingVat===null)><option value="">Oran seçin</option>@foreach([1,10,20] as $rate)<option value="{{ $rate }}" @selected((int)$shippingVat===$rate)>%{{ $rate }}</option>@endforeach</select></label>
-        @endif
-        @if($order->missing_vat_count>0)
-          <p role="status">{{ $order->missing_vat_count }} ürün satırında geçmiş KDV kaydı eksik.</p>
-          @foreach($order->items as $item)
-            <small>{{ $item->product_name }} — Güncel ürün KDV: {{ $item->product?->vat_rate!==null ? '%'.$item->product->vat_rate : 'Bilinmiyor' }}</small>
-          @endforeach
-          <label>Eksik ürün KDV oranını onayla<select name="missing_product_rate" required><option value="">Oran seçin</option>@foreach([1,10,20] as $rate)<option value="{{ $rate }}">%{{ $rate }}</option>@endforeach</select></label>
-          <small>Seçilen oran sadece yukarıdaki eksik satırlara uygulanır. Mevcut oranlar korunur.</small>
-        @endif
-        <button type="submit" class="admin-secondary" @disabled(!$canQueue||isset($archiveMetadata[$order->id]))>Fatura oluştur</button>
-      </form>
       </details>
     </article>
   @empty <div class="invoice-empty"><x-admin-icon name="file-text"/><strong>Fatura bekleyen uygun sipariş yok.</strong><p>Ödeme ve sipariş koşulları karşılandığında burada listelenir.</p></div>@endforelse
@@ -151,6 +151,9 @@
     <article class="invoice-item">
       <div class="invoice-item-head"><div><a class="invoice-number" href="{{ route('admin.orders.invoice-preview',['order'=>$row->order_id]) }}">{{ $row->order_number }}</a><span class="invoice-muted">{{ $row->observed_invoice_number ?? 'Fatura numarası doğrulanmadı' }}</span></div><strong class="invoice-amount">{{ number_format($row->gross_cents/100,2,',','.') }} {{ $row->currency }}</strong></div>
       <div class="invoice-item-meta"><span @class(['invoice-chip','is-warning'=>$row->state==='outcome_unknown'])>{{ $row->attempt_id === null ? 'Yerel teknik hazırlık' : (['outcome_unknown'=>'Sonuç belirsiz — tekrar gönderilmez','provider_record_found'=>'EDM kaydı gözlemlendi'][$row->state] ?? 'Bilinmiyor') }}</span>@if($row->profile)<span class="invoice-chip">{{ $row->profile==='EARSIVFATURA' ? 'e-Arşiv' : $row->profile }}</span>@endif</div>
+      @if($row->attempt_id!==null && $row->can_reconcile)
+        <div class="invoice-status-line"><span>EDM belge durumu</span><strong>{{ !in_array($row->last_lookup_state,['matched','matched_via_xml'],true) ? 'Güncel durum doğrulanmadı' : (['draft'=>'Taslak','packaging'=>'Paketleniyor','package_failed'=>'Paketleme başarısız','sending'=>'Gönderiliyor','waiting_gib'=>'GİB yanıtı bekleniyor','waiting_system'=>'Sistem yanıtı bekleniyor','send_failed'=>'Gönderim başarısız','send_succeeded'=>'Gönderim başarılı (EDM)','waiting_application'=>'Uygulama yanıtı bekleniyor','accepted_succeeded'=>'Kabul edildi','rejected_succeeded'=>'Reddedildi','cancelled_succeeded'=>'İptal edildi','unknown'=>'Tanınmayan durum'][$row->last_portal_state ?? ''] ?? 'Henüz sorgulanmadı') }}</strong><small>Son sorgu: {{ $row->last_lookup_at ?? 'Henüz yapılmadı' }}</small></div>
+      @endif
       <details class="invoice-option"><summary>Teknik kayıt ve durum ayrıntıları</summary><div class="admin-detail-line"><span>ETTN</span><strong>{{ $row->uuid }}</strong></div>
       @if($row->attempt_id !== null)
         <div class="admin-detail-line"><span>Senaryo</span><strong>{{ $row->profile }}</strong></div>
@@ -158,7 +161,6 @@
         <div class="admin-detail-line"><span>Fatura numarası</span><strong>{{ $row->observed_invoice_number ?? 'Doğrulanmadı' }}</strong></div>
         <div class="admin-detail-line"><span>Son sorgu</span><strong>{{ ['matched'=>'Eşleşti','matched_via_xml'=>'XML ile eşleşti — EDM tür işareti çelişkili','unconfirmed'=>'Doğrulanamadı','identity_conflict'=>'Kimlik çelişkisi'][$row->last_lookup_state ?? ''] ?? 'Henüz yapılmadı' }}</strong></div>
         @if($row->can_reconcile)
-          <div class="admin-detail-line"><span>EDM belge durumu</span><strong>{{ !in_array($row->last_lookup_state,['matched','matched_via_xml'],true) ? 'Güncel durum doğrulanmadı' : (['draft'=>'Taslak','packaging'=>'Paketleniyor','package_failed'=>'Paketleme başarısız','sending'=>'Gönderiliyor','waiting_gib'=>'GİB yanıtı bekleniyor','waiting_system'=>'Sistem yanıtı bekleniyor','send_failed'=>'Gönderim başarısız','send_succeeded'=>'Gönderim başarılı (EDM)','waiting_application'=>'Uygulama yanıtı bekleniyor','accepted_succeeded'=>'Kabul edildi','rejected_succeeded'=>'Reddedildi','cancelled_succeeded'=>'İptal edildi','unknown'=>'Tanınmayan durum'][$row->last_portal_state ?? ''] ?? 'Henüz sorgulanmadı') }}</strong></div>
           @if($row->last_lookup_state==='matched' && $row->last_portal_token)
             <div class="admin-detail-line"><span>EDM teknik durum kodu</span><strong>{{ $row->last_portal_token }}</strong></div>
           @endif
@@ -185,7 +187,7 @@
               @if(isset($sendRequests[$row->attempt_id]))
                 <p>e-Arşiv gönderimi: {{ ['accepted_for_processing'=>'EDM işleme aldı','unconfirmed'=>'Sonuç belirsiz','outcome_unknown'=>'İşlem ayrıldı','transport_started'=>'Gönderim başladı'][$sendRequests[$row->attempt_id]->state] ?? 'Bilinmiyor' }}. Tekrar gönderilmez.</p>
               @elseif($archiveFinalReady && in_array($row->last_lookup_state,['matched','matched_via_xml'],true) && $row->last_portal_state==='draft')
-                <form method="POST" action="{{ route('admin.invoices.send',['attempt'=>$row->attempt_id]) }}" class="admin-form">@csrf<input type="hidden" name="return_view" value="records">
+                <form method="POST" action="{{ route('admin.invoices.send',['attempt'=>$row->attempt_id]) }}" class="admin-form" data-order-progress="EDM gönderim isteği gönderiliyor">@csrf<input type="hidden" name="return_view" value="records">
                   <label class="admin-check"><input type="checkbox" name="confirm_send" value="1" required> Bu sentetik e-Arşiv taslağının nihai test gönderimini onaylıyorum. EDM test adresine yönlendirilir.</label>
                   <button class="admin-primary" type="submit">EDM e-Arşiv test gönderimini başlat</button>
                 </form>
@@ -204,7 +206,7 @@
             @elseif(isset($sendRequests[$row->attempt_id]))
               <p>Gönderim: {{ ['accepted_for_processing'=>'EDM işleme aldı','unconfirmed'=>'Sonuç belirsiz','outcome_unknown'=>'İşlem ayrıldı','transport_started'=>'Gönderim başladı'][$sendRequests[$row->attempt_id]->state] ?? 'Bilinmiyor' }}. Nihai durum için sorgulayın.</p>
             @elseif($row->last_lookup_state==='matched' && $row->last_portal_state==='draft' && !$row->last_gib_code)
-              <form method="POST" action="{{ route('admin.invoices.send',['attempt'=>$row->attempt_id]) }}" class="admin-form">@csrf<input type="hidden" name="return_view" value="records">
+              <form method="POST" action="{{ route('admin.invoices.send',['attempt'=>$row->attempt_id]) }}" class="admin-form" data-order-progress="EDM gönderim isteği gönderiliyor">@csrf<input type="hidden" name="return_view" value="records">
                 <label class="admin-check"><input type="checkbox" name="confirm_send" value="1" required> Bu taslağın EDM deneme ortamında nihai gönderimini onaylıyorum.</label>
                 <button type="submit" class="admin-primary">EDM gönderimini başlat</button>
                 <small>Tek seferlik işlem. XML ve taslak durumunun doğrulanması gerekir.</small>

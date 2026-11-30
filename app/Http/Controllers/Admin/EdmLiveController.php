@@ -79,6 +79,7 @@ final class EdmLiveController extends Controller
         if ($v->fails()) return $this->back('Fatura bilgilerini kontrol edip taslak yüklemeyi onaylayın.',false);
         try {$result=$service->load($order->id,$r->user()->id,$v->validated());}
         catch(Throwable $e){return $this->failure($e);}
+        if ($r->input('return_view')==='waiting') $r->merge(['return_view'=>'records']);
         return $this->back($result['accepted']?'Canlı EDM taslağı kabul edildi. Nihai gönderim ayrıca onaylanmalıdır.':'EDM taslak sonucu belirsiz; tekrar yüklemeyin.',$result['accepted']);
     }
     public function send(Request $r,int $invoice,EdmLiveInvoiceService $service)
