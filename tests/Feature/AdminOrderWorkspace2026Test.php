@@ -39,7 +39,7 @@ final class AdminOrderWorkspace2026Test extends TestCase
         $this->get(route('admin.orders.show',$order))->assertRedirect(route('admin.login'));
         $this->actingAs(User::factory()->create())->get(route('admin.orders.show',$order))->assertForbidden();
         $this->actingAs($admin);
-        $response=$this->get(route('admin.orders.show',[$order,'order'=>$other->id,'q'=>'PK-UNRELATED','state'=>'uncertain','waiting_page'=>99]))
+        $response=$this->get(route('admin.orders.show',$order).'?'.http_build_query(['order'=>$other->id,'q'=>'PK-UNRELATED','state'=>'uncertain','waiting_page'=>99]))
             ->assertOk()->assertSee('data-order-workspace',false)->assertSee('data-inline-invoice',false)
             ->assertSee('Kargo işlemleri')->assertSee('Fatura işlemleri')->assertSee('PK-WORKSPACE-001')
             ->assertDontSee('PK-UNRELATED-002')->assertSee('name="return_view" value="order"',false);
