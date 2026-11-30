@@ -1,15 +1,15 @@
 @extends('admin.layout')
 @section('title', $order->order_number.' | NEWTIC')
 @section('content')
-<div class="newtic-order-detail">
+<div class="newtic-order-detail newtic-operation-workspace" data-order-workspace>
   <header class="newtic-detail-heading">
     <a class="admin-back" href="{{ route('admin.orders.index') }}">← Siparişler</a>
     <div class="newtic-detail-heading-row">
-      <div><h1>{{ $order->order_number }}</h1><p>{{ $order->created_at->format('d.m.Y · H:i') }}</p></div>
+      <div><p class="admin-eyebrow">SİPARİŞ DETAYI</p><h1>{{ $order->order_number }}</h1><p>{{ $order->created_at->format('d.m.Y · H:i') }} @if($order->is_test) · Test siparişi @endif</p></div>
       <details class="newtic-order-actions newtic-detail-documents">
         <summary>Belgeler <x-admin-icon name="more"/></summary>
         <div>
-          <a href="{{ route('admin.invoices.index') }}"><x-admin-icon name="external-link"/> Fatura yönetimi</a>
+          <a href="#order-invoice" data-workspace-jump><x-admin-icon name="file-text"/> Fatura işlemleri</a>
           <a href="{{ route('admin.orders.invoice-preview', $order) }}"><x-admin-icon name="external-link"/> Fatura hesaplama ön izlemesi</a>
           <a href="{{ route('admin.orders.document', [$order, 'proforma']) }}" data-order-pdf="Hazırlama fişi hazırlanıyor"><x-admin-icon name="download"/> Sipariş Hazırlama Fişi</a>
           <a href="{{ route('admin.orders.document', [$order, 'proforma', 'preview' => 1]) }}" target="_blank" rel="noopener noreferrer"><x-admin-icon name="external-link"/> Önizle / Yazdır</a>
@@ -43,6 +43,9 @@
     $quickInvoiceUrl = $order->is_test
         ? route('admin.invoices.index',['order'=>$order->id])
         : route('admin.edm.live',['order'=>$order->id]).'#edm-live-order-actions';
+    $invoiceAvailable = $order->is_test ? $invoiceWorkspace['pending']->isNotEmpty() : $invoiceWorkspace['orders']->isNotEmpty();
+    $invoiceStatusText = $quickLiveFinal ? 'Doğrulanmış fatura hazır' : ($quickTestDocument ? 'Test PDF hazır' : ($quickInvoiceRecord ? 'İşlem kaydı mevcut' : ($invoiceAvailable ? 'Fatura bekliyor' : 'Ön koşullar bekleniyor')));
+    $shippingStatusText = $quickShipment ? match($quickShipment->state) {'submitted'=>'Gönderi oluşturuldu','uncertain'=>'Sonuç belirsiz','creating'=>'İşleniyor',default=>'Kontrol gerekli'} : ($order->tracking_number ? 'Takip numarası kayıtlı' : 'Barkod oluşturulmadı');
     $processCancelled = $order->status === 'cancelled';
     $processCurrent = match($order->status) {'pending_payment'=>1,'preparing'=>2,'shipped','out_for_delivery'=>3,'completed'=>4,default=>null};
     $processStages = [
@@ -78,12 +81,14 @@
       <div><span>Ürün adedi</span><strong>{{ number_format($order->items->sum('quantity'),0,',','.') }}</strong></div>
     </div>
   </section>
-  <nav class="newtic-detail-jumps" aria-label="Sipariş bölümleri">
-    <a href="#order-manage">Durum</a><a href="#order-items">Ürünler</a><a href="#order-payment">Ödeme</a><a href="#order-customer">Müşteri</a><a href="#order-shipping">Kargo</a><a href="#order-returns">İptal / iade</a>
+  <nav class="newtic-fulfillment-actions" aria-label="Günlük sipariş işlemleri">
+    <a class="newtic-fulfillment-action" href="#order-items" data-workspace-jump><span class="newtic-action-symbol is-pack"><x-admin-icon name="package"/></span><span><strong>Siparişi kontrol et</strong><small>{{ $order->items->sum('quantity') }} ürün · {{ $paymentVerified ? 'Ödeme doğrulandı' : 'Ödeme bekliyor' }}</small></span><x-admin-icon name="arrow-right"/></a>
+    <a class="newtic-fulfillment-action" href="#order-shipping" data-workspace-jump><span class="newtic-action-symbol is-ship"><x-admin-icon name="truck"/></span><span><strong>Kargo işlemleri</strong><small>{{ $shippingStatusText }}</small></span><x-admin-icon name="arrow-right"/></a>
+    <a class="newtic-fulfillment-action" href="#order-invoice" data-workspace-jump><span class="newtic-action-symbol is-invoice"><x-admin-icon name="file-text"/></span><span><strong>{{ $quickInvoiceLabel }}</strong><small>{{ $invoiceStatusText }}</small></span><x-admin-icon name="arrow-right"/></a>
   </nav>
   <div class="newtic-detail-management">
-    <section class="admin-panel admin-order-detail-actions" id="order-manage">
-      <div class="admin-editor-heading"><span class="admin-editor-heading-icon is-orange"><x-admin-icon name="settings" /></span><div><h2>Durum yönetimi</h2></div></div>
+    <details class="admin-panel admin-order-detail-actions newtic-workspace-disclosure" id="order-manage" @if($errors->has('status')||$errors->has('reason')||$errors->has('bank_not_received')) open @endif>
+      <summary><span><x-admin-icon name="settings"/> Durum yönetimi</span><small>{{ $order->statusLabel() }}</small><x-admin-icon name="arrow-right"/></summary>
       @if($allowed)
         <form class="admin-form" method="POST" action="{{ route('admin.orders.update', $order) }}">
           @csrf @method('PATCH')
@@ -144,8 +149,7 @@
       @elseif($order->payment_method === 'paytr')
         <p class="admin-description">PAYTR tarafından doğrulanan kart ödemesi yönetim panelinden geri alınmaz; bunun için ayrı iade akışı gerekir.</p>
       @endif
-    </section>
-
+    </details>
   </div>
   <div class="admin-order-detail-grid">
     <div class="admin-order-detail-primary">
@@ -186,28 +190,6 @@
         <div class="checkout-price-line is-total"><span>Ödeme durumu</span><strong>Ödeme bekleniyor</strong></div>
       @endif
     </section>
-  @if(in_array($order->status,\App\Services\Invoices\InvoiceDispatch::STATUSES,true))
-    <section class="admin-panel newtic-order-invoice-panel" id="order-invoice" tabindex="-1">
-      <div class="admin-editor-heading"><span class="admin-editor-heading-icon"><x-admin-icon name="file-text"/></span><div><h2>Fatura işlemleri</h2></div></div>
-      @if($quickInvoiceRecord)<a class="newtic-invoice-record" href="{{ $quickInvoiceUrl }}">
-        <span><strong>{{ ($quickLiveFinal || $quickTestDocument) ? 'Belge hazır' : 'Fatura işlem kaydı mevcut' }}</strong><small>{{ $order->is_test ? 'Test belgesi · Resmî belge değildir' : 'EDM fatura yönetimi' }}</small></span>
-        <x-admin-icon name="arrow-right"/>
-      </a>
-      @elseif($order->is_test && $paymentVerified && \App\Services\Invoices\InvoiceDispatch::staging())
-        <form method="POST" action="{{ route('admin.invoices.create') }}" class="admin-form" data-order-progress="Fatura oluşturma isteği gönderiliyor">@csrf
-          <input type="hidden" name="orders[]" value="{{ $order->id }}">
-          @if($order->shipping_cents>0)<label>Kargo KDV<select name="shipping_rate"><option value="">Kayıtlı oran</option>@foreach([1,10,20] as $rate)<option value="{{ $rate }}">%{{ $rate }}</option>@endforeach</select></label>@endif
-          @if($missingInvoiceVat->isNotEmpty())
-            <p>{{ $missingInvoiceVat->count() }} ürün satırında KDV eksik: {{ $missingInvoiceVat->pluck('product_name')->join(', ') }}</p>
-            <label>Eksik ürün KDV oranını onayla<select name="missing_product_rate" required><option value="">Oran seçin</option>@foreach([1,10,20] as $rate)<option value="{{ $rate }}">%{{ $rate }}</option>@endforeach</select></label>
-          @endif
-          <button type="submit" class="admin-primary">Fatura oluştur</button>
-        </form>
-      @else
-        <a class="admin-secondary" href="{{ $quickInvoiceUrl }}">Fatura yönetimini aç</a>
-      @endif
-    </section>
-  @endif
     <section class="admin-panel" id="order-customer">
       <div class="admin-editor-heading newtic-delivery-heading"><span class="admin-editor-heading-icon is-mint"><x-admin-icon name="users" /></span><div><h2>Müşteri ve teslimat</h2></div>
         @if($canEditDelivery)<button type="button" class="newtic-delivery-edit-link" data-delivery-edit-open aria-haspopup="dialog" aria-controls="delivery-editor">Düzenle</button>@endif
@@ -227,8 +209,7 @@
       @if($errors->delivery->has('delivery'))<p role="alert" class="newtic-delivery-error">{{ $errors->delivery->first('delivery') }}</p>@endif
     </section>
     @if($order->payment_method === 'paytr')
-      <section class="admin-panel">
-        <div class="admin-panel-title"><h2>PAYTR kart ödeme geçmişi</h2></div>
+      <details class="admin-panel newtic-workspace-disclosure newtic-order-secondary" @if(!$paymentVerified) open @endif><summary><span><x-admin-icon name="landmark"/> PAYTR kart ödeme geçmişi</span><x-admin-icon name="arrow-right"/></summary>
         <p class="admin-description">PAYTR ödemesi imzalı bildirim veya doğrulanmış sunucu durum sorgusuyla onaylanır. Müşterinin ödeme ekranına dönmesi onay anlamına gelmez.</p>
         @forelse($order->paytrAttempts as $attempt)
           <article class="admin-payment-history">
@@ -254,10 +235,11 @@
         @empty
           <p class="admin-empty">Henüz PAYTR ödeme girişimi yok.</p>
         @endforelse
-      </section>
+      </details>
     @else
-    <section class="admin-panel">
-      <div class="admin-panel-title"><h2>Havale / EFT ödeme kontrolü</h2>
+    <details class="admin-panel newtic-workspace-disclosure newtic-order-secondary" @if(!$paymentVerified) open @endif>
+      <summary><span><x-admin-icon name="landmark"/> Havale / EFT ödeme kontrolü</span><x-admin-icon name="arrow-right"/></summary>
+      <div class="admin-panel-title">
         <a class="admin-text-link" href="{{ route('admin.payment-notifications.index') }}">Bildirim kutusu <x-admin-icon name="arrow-right" /></a>
       </div>
       <p class="admin-description">Ödeme bildirimi, para transferinin gerçekleştiğine dair kanıt değildir. Banka hareketlerinde sipariş numarasını, tutarı ve alıcı hesabı mutlaka kontrol edin.</p>
@@ -292,12 +274,14 @@
       @empty
         <p class="admin-empty">Henüz ödeme bildirimi yapılmadı. Sipariş ödeme bekliyor durumunda kalır.</p>
       @endforelse
-    </section>
+    </details>
     @endif
-      @include('admin.returns.order-panel')
+      <details class="admin-panel newtic-workspace-disclosure newtic-order-secondary" @if($errors->any()) open @endif><summary><span><x-admin-icon name="package"/> İptal ve iade</span><x-admin-icon name="arrow-right"/></summary>@include('admin.returns.order-panel')</details>
     </div>
     <div class="admin-order-detail-sidebar">
       <div id="order-shipping" tabindex="-1">
+        <details class="admin-panel newtic-workspace-disclosure newtic-shipping-workspace" data-workspace-panel @if($errors->has('shipping')||$errors->has('carrier_id')||$errors->has('warehouse_id')||$errors->has('desi')||$errors->has('kg')) open @endif>
+          <summary><span><x-admin-icon name="truck"/> Kargo işlemleri</span><small>{{ $shippingStatusText }}</small><x-admin-icon name="arrow-right"/></summary>
         @include('admin.orders.shipping-integration')
     @if(in_array($order->status, ['shipped', 'out_for_delivery', 'completed'], true) && !$order->shippingShipment)
     <section class="admin-panel admin-shipping-editor">
@@ -321,7 +305,14 @@
     </section>
     @endif
 
+        </details>
       </div>
+      <section class="admin-panel newtic-order-invoice-panel" id="order-invoice" tabindex="-1">
+        <details class="newtic-workspace-disclosure" data-workspace-panel @if($errors->has('invoice')||$errors->has('edm')||$errors->has('shipping_rate')||$errors->has('missing_product_rate')) open @endif>
+          <summary><span><x-admin-icon name="file-text"/> Fatura işlemleri</span><small>{{ $invoiceStatusText }}</small><x-admin-icon name="arrow-right"/></summary>
+          @include('admin.orders.invoice-workspace',$invoiceWorkspace)
+        </details>
+      </section>
     <section class="admin-panel newtic-desktop-process">
       <div class="admin-editor-heading"><span class="admin-editor-heading-icon is-purple"><x-admin-icon name="clock" /></span><div><h2>Sipariş süreci</h2></div></div>
       <div class="admin-detail-timeline">
@@ -385,14 +376,12 @@
   @if($quickBarcode)
     <a class="newtic-quick-action is-ready" href="{{ route('admin.shipping-shipments.label',$order) }}" data-order-pdf="Kargo barkodu hazırlanıyor" data-order-preview aria-label="Barkodu görüntüle"><span class="newtic-quick-icon"><x-admin-icon name="barcode"/><i aria-hidden="true"></i></span><span class="newtic-quick-label">Barkodu görüntüle</span></a>
   @else
-    <a class="newtic-quick-action" href="#order-shipping" data-order-jump><span class="newtic-quick-icon"><x-admin-icon name="barcode"/></span><span class="newtic-quick-label">{{ $quickShipment ? 'Kargo durumu' : 'Kargo barkodu' }}</span></a>
+    <a class="newtic-quick-action" href="#order-shipping" data-order-jump data-workspace-jump><span class="newtic-quick-icon"><x-admin-icon name="barcode"/></span><span class="newtic-quick-label">{{ $quickShipment ? 'Kargo durumu' : 'Kargo barkodu' }}</span></a>
   @endif
   @if($quickLiveFinal)
     <a class="newtic-quick-action is-ready" href="{{ route('admin.edm.live.download',['invoice'=>$quickLive->id,'format'=>'pdf']) }}" data-order-pdf="Fatura hazırlanıyor" data-order-preview><span class="newtic-quick-icon"><x-admin-icon name="file-text"/><i aria-hidden="true"></i></span><span class="newtic-quick-label">{{ $quickInvoiceLabel }}</span></a>
-  @elseif($order->is_test && !$quickInvoiceRecord && $paymentVerified && in_array($order->status,\App\Services\Invoices\InvoiceDispatch::STATUSES,true) && \App\Services\Invoices\InvoiceDispatch::staging())
-    <a class="newtic-quick-action" href="#order-invoice" data-order-jump><span class="newtic-quick-icon"><x-admin-icon name="file-text"/></span><span class="newtic-quick-label">{{ $quickInvoiceLabel }}</span></a>
   @else
-    <a @class(['newtic-quick-action','is-ready'=>$quickTestDocument]) href="{{ $quickInvoiceUrl }}"><span class="newtic-quick-icon"><x-admin-icon name="file-text"/>@if($quickTestDocument)<i aria-hidden="true"></i>@endif</span><span class="newtic-quick-label">{{ $quickInvoiceLabel }}</span></a>
+    <a @class(['newtic-quick-action','is-ready'=>$quickTestDocument]) href="#order-invoice" data-order-jump data-workspace-jump><span class="newtic-quick-icon"><x-admin-icon name="file-text"/>@if($quickTestDocument)<i aria-hidden="true"></i>@endif</span><span class="newtic-quick-label">{{ $quickInvoiceLabel }}</span></a>
   @endif
   <a class="newtic-quick-action" href="{{ route('admin.orders.document',[$order,'proforma','preview'=>1]) }}" data-order-pdf="Hazırlama fişi hazırlanıyor" data-order-preview aria-label="Sipariş hazırlama fişi"><span class="newtic-quick-icon"><x-admin-icon name="clipboard-list"/></span><span class="newtic-quick-label">Hazırlama fişi</span></a>
 </nav>

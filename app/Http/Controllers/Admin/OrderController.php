@@ -122,10 +122,14 @@ class OrderController extends Controller
         $canEditDelivery = $this->deliveryEditable($order);
         $deliveryEdit = DB::table('order_delivery_edits')->where('order_id', $order->id)->latest('id')->first();
 
+        // Read-only invoice data; no provider calls or state changes on GET.
+        $invoiceWorkspace=$order->is_test
+            ? app(InvoiceCenterController::class)->workspaceData(request(),$order->id)
+            : app(EdmLiveController::class)->workspaceData(request(),$order->id);
         return view('admin.orders.show', compact(
             'order','allowed','shippingProvider','shippingCarriers',
             'shippingWarehouses','shippingTestAllowed', 'paymentVerified',
-            'canCorrectFulfillment','canCorrectBankPayment','verifiedBankNotice','emailDeliveries','paymentBreakdown','canEditDelivery','deliveryEdit'
+            'canCorrectFulfillment','canCorrectBankPayment','verifiedBankNotice','emailDeliveries','paymentBreakdown','canEditDelivery','deliveryEdit','invoiceWorkspace'
         ));
     }
 

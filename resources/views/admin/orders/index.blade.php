@@ -14,6 +14,11 @@
       </div>
     </details>
   </div>
+  <nav class="newtic-inbox-priority" aria-label="Sipariş aşamalarına göre hızlı erişim">
+    @foreach([['label'=>'Yeni siparişler','icon'=>'bag','query'=>['unread'=>1],'current'=>$unreadOnly,'count'=>$unreadCount],['label'=>'Hazırlanıyor','icon'=>'package','query'=>['status'=>'preparing'],'current'=>!$unreadOnly&&$status==='preparing'],['label'=>'Kargoda','icon'=>'truck','query'=>['status'=>'shipped'],'current'=>!$unreadOnly&&$status==='shipped'],['label'=>'Ödeme bekliyor','icon'=>'clock','query'=>['status'=>'pending_payment'],'current'=>!$unreadOnly&&$status==='pending_payment']] as $shortcut)
+      <a href="{{ route('admin.orders.index',$shortcut['query']) }}" @if($shortcut['current']) aria-current="page" @endif><x-admin-icon :name="$shortcut['icon']"/><span>{{ $shortcut['label'] }}</span>@if(isset($shortcut['count']))<strong>{{ $shortcut['count'] }}</strong>@endif</a>
+    @endforeach
+  </nav>
   <div class="newtic-order-panel">
     <form method="GET" action="{{ route('admin.orders.index') }}" class="newtic-order-filter">
       @if($unreadOnly)<input type="hidden" name="unread" value="1">@endif
@@ -22,6 +27,7 @@
         <input type="search" name="q" value="{{ $term }}" maxlength="100" aria-label="Sipariş veya müşteri ara" placeholder="Sipariş no, müşteri, telefon">
         <button type="submit">Ara</button>
       </div>
+      <details class="newtic-filter-disclosure" @if($status||$payment||($sort&&$sort!=='newest')) open @endif><summary>Filtreler ve sıralama <x-admin-icon name="arrow-right"/></summary>
       <div class="newtic-order-filter-fields">
         <label>Durum<select name="status">
           <option value="">Tüm durumlar</option>
@@ -40,7 +46,7 @@
       </div>
       <div class="newtic-order-filter-actions">
         <a href="{{ route('admin.orders.index') }}">Temizle</a><button type="submit">Filtrele</button>
-      </div>
+      </div></details>
     </form>
     @php($listQuery = array_filter(['q'=>$term,'status'=>$status,'payment'=>$payment,'sort'=>$sort]))
     <nav class="newtic-order-tabs" aria-label="Yeni siparişleri filtrele">
